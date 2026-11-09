@@ -1,0 +1,14 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.lakio.rehearsal.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "refmap": "rehearsal.refmap.json",
+  "client": [
+    "MinecraftMixin",
+    "WindowMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

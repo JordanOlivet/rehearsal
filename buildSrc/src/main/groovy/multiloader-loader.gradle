@@ -1,0 +1,63 @@
+plugins {
+    id 'multiloader-common'
+}
+
+configurations {
+    commonJava {
+        canBeResolved = true
+    }
+    commonResources {
+        canBeResolved = true
+    }
+}
+
+dependencies {
+    compileOnly(project(':common')) {
+        capabilities {
+            requireCapability "$group:$mod_id"
+        }
+    }
+    // The mod jar is built from the sources of core and common plus the
+    // loader's own: one jar per loader, no nested jars for our own code.
+    commonJava project(path: ':core', configuration: 'commonJava')
+    commonJava project(path: ':common', configuration: 'commonJava')
+    commonResources project(path: ':common', configuration: 'commonResources')
+}
+
+tasks.named('compileJava', JavaCompile) {
+    dependsOn(configurations.commonJava)
+    source(configurations.commonJava)
+}
+
+processResources {
+    dependsOn(configurations.commonResources)
+    from(configurations.commonResources)
+}
+
+tasks.named('sourcesJar', Jar) {
+    dependsOn(configurations.commonJava)
+    from(configurations.commonJava)
+    dependsOn(configurations.commonResources)
+    from(configurations.commonResources)
+}
+
+// Every shippable jar built is also copied to output/ at the repository's root
+// (gitignored), so both loaders' jars sit side by side for the launch scripts.
+afterEvaluate {
+    def shipped = tasks.named(tasks.findByName('remapJar') ? 'remapJar' : 'jar',
+            org.gradle.api.tasks.bundling.AbstractArchiveTask)
+    def toOutput = tasks.register('copyJarToOutput') {
+        group = 'rehearsal'
+        description = 'Copies the shippable jar into output/ at the repository root.'
+        doLast {
+            File out = rootProject.file('output')
+            out.mkdirs()
+            File jar = shipped.get().archiveFile.get().asFile
+            out.listFiles().findAll { it.name ==~ /rehearsal-${project.name}-.*\.jar/ && it.name != jar.name }*.delete()
+            java.nio.file.Files.copy(jar.toPath(), new File(out, jar.name).toPath(),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            logger.lifecycle("Copied ${jar.name} to output/")
+        }
+    }
+    shipped.configure { finalizedBy toOutput }
+}

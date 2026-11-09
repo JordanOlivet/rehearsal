@@ -1,0 +1,626 @@
+package dev.lakio.rehearsal;
+
+import com.mojang.blaze3d.platform.NativeImage;
+import dev.lakio.rehearsal.core.Command;
+import dev.lakio.rehearsal.core.FlightPath;
+import dev.lakio.rehearsal.core.Inbox;
+import dev.lakio.rehearsal.core.Scenario;
+import dev.lakio.rehearsal.core.SettleWatch;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import net.minecraft.world.phys.Vec3;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+/**
+ * Drives the client through files, with no keystroke and no window focus:
+ * the commands of {@link Inbox} in {@code <game dir>/rehearsal/} (or
+ * {@code -Drehearsal.dir}), run one after the other at the end of client
+ * ticks, each answered by one JSON line in its outbox. A JSON scenario
+ * ({@code -Drehearsal.scenario}) is turned into the same commands at launch;
+ * it ends with {@code DONE} or {@code FAILED} in the folder. Off unless
+ * {@link Rehearsal#ENABLED}. Client thread only.
+ */
+public final class RehearsalClient {
+
+    private static final int POLL_TICKS = 4;
+    /** Frames rendered with the HUD hidden before a screenshot reads one. */
+    private static final int HUD_HIDE_TICKS = 2;
+    /** Ticks the title screen shows before a world opens: the mods finish their start. */
+    private static final int TITLE_TICKS = 100;
+    private static final int WORLD_TIMEOUT_TICKS = 20 * 600;
+    /** Ticks after a shader pack switch: Iris builds the pipeline again. */
+    private static final int SHADER_TICKS = 100;
+    /** A replay starting far from the player teleports there first, then waits this long. */
+    private static final int REPLAY_TELEPORT_TICKS = 40;
+    private static final double REPLAY_TELEPORT_DISTANCE = 16;
+
+    private static RehearsalClient instance;
+    private static boolean failed;
+
+    private final Inbox inbox;
+    private final Extensions extensions;
+    private final ArrayDeque<Inbox.Entry> queue = new ArrayDeque<>();
+    private long ticks;
+    private long titleTicks;
+    /** The command spanning several ticks, null when none. */
+    private Inbox.Entry current;
+    private SettleWatch settle;
+    private long waitUntilTick;
+    private long waitUntilNanos;
+    private boolean hudHidden;
+    private boolean hudWas;
+    /** World opening: asked to the game once, since this tick. */
+    private boolean worldAsked;
+    private long worldSince;
+    /** The flight being replayed, where in it (in recorded ticks), the ticks played and when it began. */
+    private FlightPath replay;
+    private double replayAt;
+    private int replayPlayed;
+    private long replayStart;
+    /** Frame times being measured (milliseconds), frames left, the last frame's time. */
+    private final List<Double> frameMillis = new ArrayList<>();
+    private int measureLeft;
+    private long lastFrameNanos;
+    /** A scenario run: the replies that failed, the deadline. */
+    private final boolean scenario;
+    private int scenarioFailures;
+    private long scenarioDeadlineTick;
+
+    private RehearsalClient(Inbox inbox, Extensions extensions, boolean scenario) {
+        this.inbox = inbox;
+        this.extensions = extensions;
+        this.scenario = scenario;
+    }
+
+    private Path dir() {
+        return inbox.dir();
+    }
+
+    /** End of every client tick. */
+    public static void tick(Minecraft mc) {
+        if (!Rehearsal.ENABLED || failed) {
+            return;
+        }
+        RehearsalClient r = instance;
+        if (r == null) {
+            r = open(mc);
+            if (r == null) {
+                failed = true;
+                return;
+            }
+            instance = r;
+        }
+        r.run(mc);
+    }
+
+    /** End of every rendered frame. */
+    public static void frame() {
+        RehearsalClient r = instance;
+        if (r != null && r.measureLeft > 0) {
+            r.onFrame();
+        }
+    }
+
+    /** Opened on the first tick, never while the mods load (a pack's racy start trips on early file work). */
+    private static RehearsalClient open(Minecraft mc) {
+        Path dir = Path.of(Rehearsal.DIR);
+        if (!dir.isAbsolute()) {
+            dir = mc.gameDirectory.toPath().resolve(dir);
+        }
+        dir = dir.toAbsolutePath().normalize();
+        Inbox inbox;
+        try {
+            inbox = Inbox.open(dir);
+            Files.createDirectories(dir.resolve("flights"));
+            Files.createDirectories(dir.resolve("measures"));
+            Files.deleteIfExists(dir.resolve("DONE"));
+            Files.deleteIfExists(dir.resolve("FAILED"));
+        } catch (IOException e) {
+            Rehearsal.LOG.error("Rehearsal: cannot open {}", dir, e);
+            return null;
+        }
+        RehearsalClient r = new RehearsalClient(inbox, Extensions.load(Rehearsal.EXTENSIONS), Rehearsal.SCENARIO != null);
+        // A covered or unfocused window must not pause a single player world under the test.
+        mc.options.pauseOnLostFocus = false;
+        Rehearsal.LOG.info("Rehearsal inbox on: {} ({} command files of an earlier run removed)", dir,
+                inbox.staleFiles());
+        if (r.scenario) {
+            try {
+                List<String> lines = Scenario.read(Path.of(Rehearsal.SCENARIO));
+                r.queue.addAll(Inbox.entries(Path.of(Rehearsal.SCENARIO).getFileName().toString(), lines));
+                r.scenarioDeadlineTick = 20L * 60 * Rehearsal.SCENARIO_TIMEOUT_MINUTES;
+                Rehearsal.LOG.info("Rehearsal scenario {}: {} commands", Rehearsal.SCENARIO, lines.size());
+            } catch (IOException e) {
+                Rehearsal.LOG.error("Rehearsal scenario {} cannot be read", Rehearsal.SCENARIO, e);
+                r.finish(mc, false, "scenario unreadable: " + e.getMessage());
+            }
+        }
+        return r;
+    }
+
+    private void run(Minecraft mc) {
+        ticks++;
+        titleTicks = mc.screen instanceof TitleScreen ? titleTicks + 1 : 0;
+        // The user's mouse never turns the camera of a test they are not looking at.
+        if (!mc.isWindowActive() && mc.level != null && mc.mouseHandler.isMouseGrabbed()) {
+            mc.mouseHandler.releaseMouse();
+        }
+        FlightRecorder.tick(mc);
+        if (scenario && ticks > scenarioDeadlineTick) {
+            finish(mc, false, "timed out after " + Rehearsal.SCENARIO_TIMEOUT_MINUTES + " min");
+            return;
+        }
+        if (ticks % POLL_TICKS == 0) {
+            try {
+                queue.addAll(inbox.poll());
+            } catch (IOException e) {
+                Rehearsal.LOG.warn("Rehearsal: reading the command files failed", e);
+            }
+        }
+        // Several instant commands may run in one tick; a waiting one holds the rest.
+        while (true) {
+            if (current != null) {
+                if (!step(mc)) {
+                    return;
+                }
+                current = null;
+            }
+            Inbox.Entry next = queue.peek();
+            if (next == null) {
+                return;
+            }
+            if (next.command() != null && next.command().needsPlayer() && mc.player == null) {
+                return; // a world is loading: the command waits for it
+            }
+            queue.poll();
+            current = next;
+            if (!start(mc)) {
+                return;
+            }
+            current = null;
+        }
+    }
+
+    /** Starts {@link #current}; true when it is already done. */
+    private boolean start(Minecraft mc) {
+        Inbox.Entry e = current;
+        if (e.command() == null) {
+            reply(e, false, Map.of("error", e.error()));
+            return true;
+        }
+        LocalPlayer player = mc.player;
+        switch (e.command()) {
+            case Command.Chat c -> {
+                player.connection.sendCommand(c.text());
+                reply(e, true, Map.of());
+            }
+            case Command.Teleport t -> {
+                player.connection.sendCommand(t.asCommand());
+                reply(e, true, Map.of("sent", "/" + t.asCommand()));
+            }
+            case Command.Look l -> {
+                player.setYRot(l.yaw());
+                player.setXRot(l.pitch());
+                player.yRotO = l.yaw();
+                player.xRotO = l.pitch();
+                player.setYHeadRot(l.yaw());
+                reply(e, true, Map.of());
+            }
+            case Command.Screenshot s -> {
+                if (s.hud() || mc.options.hideGui) {
+                    screenshot(mc, s);
+                    return true;
+                }
+                hudWas = mc.options.hideGui;
+                mc.options.hideGui = true;
+                hudHidden = true;
+                waitUntilTick = ticks + HUD_HIDE_TICKS;
+                return false;
+            }
+            case Command.State ignored -> reply(e, true, state(mc));
+            case Command.WaitStable w -> {
+                settle = new SettleWatch(System.nanoTime(), w.holdSeconds(), w.timeoutSeconds());
+                return step(mc);
+            }
+            case Command.WaitTicks w -> {
+                waitUntilTick = ticks + w.ticks();
+                return false;
+            }
+            case Command.WaitSeconds w -> {
+                waitUntilNanos = System.nanoTime() + (long) (w.seconds() * 1e9);
+                return false;
+            }
+            case Command.Window w -> {
+                RehearsalWindow.apply(mc.getWindow().getWindow(), switch (w.mode()) {
+                    case MINIMIZE -> RehearsalWindow.Mode.MINIMIZED;
+                    case BACKGROUND -> RehearsalWindow.Mode.BACKGROUND;
+                    case RESTORE -> RehearsalWindow.Mode.NORMAL;
+                });
+                reply(e, true, Map.of());
+            }
+            case Command.Record r -> {
+                String line = r.name() == null ? FlightRecorder.stop(mc)
+                        : FlightRecorder.start(mc, dir().resolve("flights"), r.name());
+                boolean ok = r.name() == null ? line.startsWith("Flight ") : line.startsWith("Recording");
+                reply(e, ok, Map.of("message", line));
+            }
+            case Command.Replay r -> {
+                return startReplay(mc, r);
+            }
+            case Command.Measure m -> {
+                frameMillis.clear();
+                lastFrameNanos = 0;
+                measureLeft = m.frames();
+                Rehearsal.LOG.info("Rehearsal: measuring {} frames as {}", m.frames(), m.name());
+                return false;
+            }
+            case Command.Shader s -> {
+                String why = IrisControl.setShaderPack(s.pack());
+                if (why != null) {
+                    reply(e, false, Map.of("error", why));
+                    return true;
+                }
+                waitUntilTick = ticks + SHADER_TICKS;
+                return false;
+            }
+            case Command.World w -> {
+                worldAsked = false;
+                worldSince = ticks;
+                return step(mc);
+            }
+            case Command.Reload ignored -> {
+                Rehearsal.LOG.info("Rehearsal: reloading the resource packs");
+                mc.reloadResourcePacks();
+                reply(e, true, Map.of());
+            }
+            case Command.Extension x -> {
+                try {
+                    String message = extensions.run(x.words());
+                    if (message == null) {
+                        reply(e, false, Map.of("error", "unknown command '" + x.words().get(0)
+                                + "' (no extension takes it; extensions: " + Rehearsal.EXTENSIONS + ")"));
+                    } else {
+                        reply(e, true, Map.of("message", message));
+                    }
+                } catch (IllegalArgumentException | IllegalStateException ex) {
+                    reply(e, false, Map.of("error", String.valueOf(ex.getMessage())));
+                }
+            }
+            case Command.Quit ignored -> {
+                reply(e, true, Map.of());
+                if (scenario) {
+                    finish(mc, scenarioFailures == 0, scenarioFailures == 0 ? "all steps completed"
+                            : scenarioFailures + " steps failed (see outbox.jsonl)");
+                } else {
+                    Rehearsal.LOG.info("Rehearsal: closing the game");
+                    mc.stop();
+                }
+            }
+        }
+        return true;
+    }
+
+    /** Advances {@link #current}; true once it is done. */
+    private boolean step(Minecraft mc) {
+        Inbox.Entry e = current;
+        switch (e.command()) {
+            case Command.Screenshot s -> {
+                if (ticks < waitUntilTick) {
+                    return false;
+                }
+                screenshot(mc, s);
+                if (hudHidden) {
+                    mc.options.hideGui = hudWas;
+                    hudHidden = false;
+                }
+            }
+            case Command.WaitStable ignored -> {
+                if (mc.player == null) {
+                    return false;
+                }
+                long now = System.nanoTime();
+                boolean chunks = mc.levelRenderer.hasRenderedAllSections();
+                boolean quiet = chunks && extensions.quiet();
+                SettleWatch.Outcome outcome = settle.check(quiet, now);
+                if (outcome == SettleWatch.Outcome.WAITING) {
+                    return false;
+                }
+                Map<String, Object> fields = new LinkedHashMap<>();
+                fields.put("outcome", outcome == SettleWatch.Outcome.SETTLED ? "settled" : "timed out");
+                fields.put("seconds", Math.round(settle.elapsedSeconds(now) * 10) / 10.0);
+                fields.put("chunksBuilt", chunks);
+                fields.putAll(extensions.state());
+                reply(e, outcome == SettleWatch.Outcome.SETTLED, fields);
+                settle = null;
+            }
+            case Command.WaitTicks ignored -> {
+                if (ticks < waitUntilTick) {
+                    return false;
+                }
+                reply(e, true, Map.of());
+            }
+            case Command.WaitSeconds ignored -> {
+                if (System.nanoTime() < waitUntilNanos) {
+                    return false;
+                }
+                reply(e, true, Map.of());
+            }
+            case Command.Replay r -> {
+                return stepReplay(mc, r);
+            }
+            case Command.Measure m -> {
+                if (measureLeft > 0) {
+                    return false;
+                }
+                endMeasure(m);
+            }
+            case Command.Shader s -> {
+                if (ticks < waitUntilTick) {
+                    return false;
+                }
+                reply(e, true, Map.of("pack", IrisControl.currentPackName().orElse("none")));
+            }
+            case Command.World w -> {
+                return stepWorld(mc, w);
+            }
+            default -> throw new IllegalStateException("not a waiting command: " + e.text());
+        }
+        return true;
+    }
+
+    /** Opens or creates the world from the title screen, then waits for the player in it. */
+    private boolean stepWorld(Minecraft mc, Command.World w) {
+        if (mc.player != null && worldAsked) {
+            reply(current, true, Map.of("world", w.name(), "seconds", (ticks - worldSince) / 20.0));
+            return true;
+        }
+        if (mc.player != null) {
+            reply(current, false, Map.of("error", "a world is open already: quit it first"));
+            return true;
+        }
+        if (ticks - worldSince > WORLD_TIMEOUT_TICKS) {
+            reply(current, false, Map.of("error", "the world did not open in " + WORLD_TIMEOUT_TICKS / 20 + " s"));
+            return true;
+        }
+        if (worldAsked || titleTicks < TITLE_TICKS) {
+            return false;
+        }
+        worldAsked = true;
+        boolean exists = Files.isDirectory(mc.getLevelSource().getBaseDir().resolve(w.name()));
+        if (exists) {
+            Rehearsal.LOG.info("Rehearsal: opening the world {}", w.name());
+            mc.createWorldOpenFlows().openWorld(w.name(), () -> {
+                Rehearsal.LOG.warn("Rehearsal: the world {} did not open", w.name());
+                worldSince = -WORLD_TIMEOUT_TICKS; // the next step reports it
+            });
+        } else if (w.create()) {
+            Rehearsal.LOG.info("Rehearsal: creating the world {} (seed {})", w.name(), w.seed());
+            LevelSettings settings = new LevelSettings(w.name(), GameType.CREATIVE, false, Difficulty.NORMAL, true,
+                    new GameRules(), WorldDataConfiguration.DEFAULT);
+            mc.createWorldOpenFlows().createFreshLevel(w.name(), settings, new WorldOptions(w.seed(), true, false),
+                    WorldPresets::createNormalWorldDimensions, mc.screen);
+        } else {
+            reply(current, false, Map.of("error", "no world " + w.name() + " (world " + w.name()
+                    + " create <seed> makes it)"));
+            return true;
+        }
+        return false;
+    }
+
+    private void onFrame() {
+        long now = System.nanoTime();
+        if (lastFrameNanos != 0) {
+            frameMillis.add((now - lastFrameNanos) / 1e6);
+            measureLeft--;
+        }
+        lastFrameNanos = now;
+    }
+
+    private void endMeasure(Command.Measure m) {
+        double[] sorted = frameMillis.stream().mapToDouble(Double::doubleValue).sorted().toArray();
+        Map<String, Object> fields = new LinkedHashMap<>();
+        Path file = dir().resolve("measures").resolve(m.name() + ".csv");
+        StringBuilder csv = new StringBuilder("frame_ms\n");
+        for (double ms : frameMillis) {
+            csv.append(String.format(Locale.ROOT, "%.4f%n", ms));
+        }
+        try {
+            Files.writeString(file, csv.toString(), StandardCharsets.UTF_8);
+        } catch (IOException ex) {
+            reply(current, false, Map.of("error", String.valueOf(ex.getMessage())));
+            return;
+        }
+        double mean = Arrays.stream(sorted).average().orElse(0);
+        fields.put("path", file.toString());
+        fields.put("frames", sorted.length);
+        fields.put("meanMs", round2(mean));
+        fields.put("fps", round2(mean > 0 ? 1000 / mean : 0));
+        fields.put("medianMs", round2(percentile(sorted, 0.5)));
+        fields.put("p99Ms", round2(percentile(sorted, 0.99)));
+        reply(current, true, fields);
+    }
+
+    private static double percentile(double[] sorted, double p) {
+        if (sorted.length == 0) {
+            return 0;
+        }
+        return sorted[Math.min(sorted.length - 1, (int) Math.floor(p * (sorted.length - 1)))];
+    }
+
+    private static double round2(double v) {
+        return Math.round(v * 100) / 100.0;
+    }
+
+    /** The last frame of the main render target, as the game's own screenshot reads it. */
+    private void screenshot(Minecraft mc, Command.Screenshot s) {
+        try {
+            reply(current, true, writeShot(mc, s.name()));
+        } catch (IOException | RuntimeException ex) {
+            Rehearsal.LOG.warn("Rehearsal: screenshot {} failed", s.name(), ex);
+            reply(current, false, Map.of("error", String.valueOf(ex.getMessage())));
+        }
+    }
+
+    private Map<String, Object> writeShot(Minecraft mc, String name) throws IOException {
+        Path file = inbox.shots().resolve(name + ".png");
+        try (NativeImage image = Screenshot.takeScreenshot(mc.getMainRenderTarget())) {
+            image.writeToFile(file);
+            Map<String, Object> fields = new LinkedHashMap<>();
+            fields.put("path", file.toAbsolutePath().toString());
+            fields.put("width", image.getWidth());
+            fields.put("height", image.getHeight());
+            return fields;
+        }
+    }
+
+    /** Loads the flight and goes to its start; true when it is already done (it failed). */
+    private boolean startReplay(Minecraft mc, Command.Replay r) {
+        Path file = dir().resolve("flights").resolve(r.name() + FlightPath.SUFFIX);
+        FlightPath path;
+        try {
+            path = FlightPath.read(file);
+        } catch (IOException ex) {
+            reply(current, false, Map.of("error", String.valueOf(ex.getMessage())));
+            return true;
+        }
+        LocalPlayer p = mc.player;
+        String dimension = p.level().dimension().location().toString();
+        if (!dimension.equals(path.dimension())) {
+            reply(current, false, Map.of("error", "the flight is in " + path.dimension() + ", the player in " + dimension));
+            return true;
+        }
+        replay = path;
+        replayAt = 0;
+        replayPlayed = 0;
+        FlightPath.Sample first = path.sample(0);
+        waitUntilTick = ticks;
+        if (p.position().distanceTo(new Vec3(first.x(), first.y(), first.z())) > REPLAY_TELEPORT_DISTANCE) {
+            // A long first step would be refused by a remote server as moving too fast.
+            p.connection.sendCommand(new Command.Teleport(first.x(), first.y(), first.z(), first.yaw(),
+                    first.pitch()).asCommand());
+            waitUntilTick = ticks + REPLAY_TELEPORT_TICKS;
+        }
+        if (r.every() > 0 && !mc.options.hideGui) {
+            hudWas = false;
+            mc.options.hideGui = true;
+            hudHidden = true;
+        }
+        Rehearsal.LOG.info("Rehearsal: replaying {} ({} ticks at speed {})", file, path.ticks(), r.speed());
+        return false;
+    }
+
+    /** One tick of the replay: the camera where the flight had it; true once the flight is over. */
+    private boolean stepReplay(Minecraft mc, Command.Replay r) {
+        if (ticks < waitUntilTick) {
+            return false;
+        }
+        LocalPlayer p = mc.player;
+        if (p == null) {
+            endReplay(mc);
+            reply(current, false, Map.of("error", "the player left the world", "ticks", replayPlayed));
+            return true;
+        }
+        if (replayPlayed == 0) {
+            replayStart = System.nanoTime();
+        }
+        FlightPath.Sample s = replay.at(replayAt);
+        // Set at the end of the tick: the next tick keeps it as the old position, so frames interpolate.
+        p.setDeltaMovement(Vec3.ZERO);
+        p.setPos(s.x(), s.y(), s.z());
+        p.setYRot(s.yaw());
+        p.setXRot(s.pitch());
+        p.setYHeadRot(s.yaw());
+        if (r.every() > 0 && replayPlayed % r.every() == 0) {
+            try {
+                writeShot(mc, String.format(Locale.ROOT, "%s-%05d", r.name(), replayPlayed));
+            } catch (IOException | RuntimeException ex) {
+                Rehearsal.LOG.warn("Rehearsal: replay screenshot failed", ex);
+            }
+        }
+        replayPlayed++;
+        replayAt += r.speed();
+        if (replayAt <= replay.ticks() - 1 + 1e-9) {
+            return false;
+        }
+        Map<String, Object> fields = new LinkedHashMap<>();
+        fields.put("ticks", replayPlayed);
+        fields.put("seconds", Math.round((System.nanoTime() - replayStart) / 1e8) / 10.0);
+        fields.putAll(extensions.state());
+        endReplay(mc);
+        reply(current, true, fields);
+        return true;
+    }
+
+    private void endReplay(Minecraft mc) {
+        replay = null;
+        if (hudHidden) {
+            mc.options.hideGui = hudWas;
+            hudHidden = false;
+        }
+    }
+
+    private Map<String, Object> state(Minecraft mc) {
+        Map<String, Object> fields = new LinkedHashMap<>();
+        fields.put("tick", ticks);
+        fields.put("fps", mc.getFps());
+        LocalPlayer p = mc.player;
+        fields.put("inWorld", p != null);
+        if (p != null) {
+            fields.put("dimension", p.level().dimension().location().toString());
+            fields.put("x", Math.round(p.getX() * 100) / 100.0);
+            fields.put("y", Math.round(p.getY() * 100) / 100.0);
+            fields.put("z", Math.round(p.getZ() * 100) / 100.0);
+            fields.put("yaw", Math.round(p.getYRot() * 10) / 10.0);
+            fields.put("pitch", Math.round(p.getXRot() * 10) / 10.0);
+            fields.put("chunksBuilt", mc.levelRenderer.hasRenderedAllSections());
+        }
+        // The title: class names are obfuscated in a production Fabric game.
+        fields.put("screen", mc.screen == null ? "none" : mc.screen.getTitle().getString());
+        fields.putAll(extensions.state());
+        return fields;
+    }
+
+    private void reply(Inbox.Entry e, boolean ok, Map<String, ?> fields) {
+        Rehearsal.LOG.info("Rehearsal: {} line {} '{}': {}", e.file(), e.line(), e.text(), ok ? "ok" : "failed");
+        if (!ok) {
+            scenarioFailures++;
+        }
+        try {
+            inbox.reply(e, ok, fields);
+        } catch (IOException ex) {
+            Rehearsal.LOG.warn("Rehearsal: writing the reply failed", ex);
+        }
+    }
+
+    /** A scenario's end: DONE or FAILED in the folder with the reason, then the game closes. */
+    private void finish(Minecraft mc, boolean ok, String reason) {
+        try {
+            Files.writeString(dir().resolve(ok ? "DONE" : "FAILED"), reason + "\n", StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            Rehearsal.LOG.warn("Rehearsal: writing the result failed", e);
+        }
+        Rehearsal.LOG.info("Rehearsal scenario {}: {}", ok ? "done" : "FAILED", reason);
+        queue.clear();
+        mc.stop();
+    }
+}

@@ -1,0 +1,37 @@
+# Gradle
+.gradle/
+build/
+out/
+# Both loaders' jars, copied there by every build
+/output/
+
+# Minecraft dev runs and the launch scripts' run dirs
+run/
+runs/
+
+# Machine-specific settings: paths outside the repository
+local.properties
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.classpath
+.project
+.settings/
+bin/
+*.launch
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Tooling
+.claude/
+!/.claude/
+/.claude/*
+!/.claude/skills/
+.claude/skills/**/.ledger.jsonl
+.claude/skills/**/.sidecar.json
+__pycache__/
+.venv/

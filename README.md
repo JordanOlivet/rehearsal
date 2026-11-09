@@ -1,0 +1,127 @@
+# Rehearsal
+
+A Minecraft client mod (1.21.1, NeoForge and Fabric) that lets scripts drive
+the game for automated tests: chat commands, teleports, screenshots, recorded
+flights, frame times, shader pack switches, worlds opened or created. It does
+nothing unless a test run turns it on, so its jar can sit in a pack.
+
+It replaces two harnesses that grew apart: the test agent built into the
+Farfield mod (live command inbox, windows out of the way, flights) and
+`mc-test-harness` (JSON scenarios, frame time measures, shader switches,
+screenshot comparison).
+
+## Turning it on
+
+JVM properties of the test run:
+
+| Property | Effect |
+|---|---|
+| `-Drehearsal=true` | the command inbox (below) |
+| `-Drehearsal.scenario=<file.json>` | runs a JSON scenario at launch, then closes the game (implies the inbox) |
+| `-Drehearsal.dir=<dir>` | the inbox folder, `rehearsal` under the game directory by default |
+| `-Drehearsal.window=minimized\|background` | the window opens without the focus, in the taskbar or behind the others |
+| `-Drehearsal.extensions=<class>[,<class>]` | the mods under test's extension classes (below) |
+| `-Drehearsal.timeout=<minutes>` | a scenario gives up after it (45 by default) |
+
+NeoForge's early loading window takes the focus before any mod runs: set
+`earlyWindowControl = false` in `config/fml.toml` for a run that must stay out
+of the way (`scripts/neoforge_pack.py` does it and puts the file back).
+
+## The inbox
+
+`<dir>/inbox/*.cmd` holds command files, one command per line, read in name
+order and deleted once read. Write a file under another name first, then
+rename it to `.cmd`, so a half-written file is never read. Every command gets
+one JSON line in `<dir>/outbox.jsonl` (`file`, `line`, `cmd`, `ok`, then its
+fields). Screenshots go to `<dir>/shots/`, frame times to `<dir>/measures/`,
+flights to `<dir>/flights/`. `#` starts a comment line.
+
+```
+command <text>                 a chat command, the leading '/' optional
+tp <x> <y> <z> [<yaw> <pitch>]   teleports the player (a /tp, so operator rights)
+look <yaw> <pitch>             turns the camera, client side
+screenshot <name> [hud]        the last frame to shots/<name>.png, HUD hidden unless "hud"
+state                          position, fps, and every extension's state
+wait stable [timeout] [hold]   until the game's chunks and every extension are quiet for hold s (default 120, 2)
+wait ticks <n> | wait seconds <s>
+window minimize|background|restore
+record start <name> | record stop
+replay <name> [speed <f>] [every <n>]   flies a recorded flight again, a screenshot every n ticks
+measure <name> [frames]        frame times of the next frames (default 600) to measures/<name>.csv
+shader <pack file> | shader off    switches Iris's shader pack in place
+world <name> [create <seed>]   opens that single player world from the title screen, or creates it
+reload                         reloads the resource packs, as F3+T
+quit                           closes the game
+```
+
+Any other verb goes to the extensions; none taking it is a failed reply.
+
+## JSON scenarios
+
+```json
+{ "world": "rehearsal", "createIfMissing": true, "seed": 12345,
+  "steps": [
+    {"type": "wait", "ticks": 100},
+    {"type": "command", "run": "time set noon"},
+    {"type": "screenshot", "name": "noon"},
+    {"type": "measure", "name": "noon", "frames": 600},
+    {"type": "setShader", "pack": "some-pack.zip"},
+    {"type": "line", "run": "wait stable 60"}
+  ] }
+```
+
+A scenario becomes the same command lines: `world`, a 100-tick settle, the
+steps, `quit`. `line` takes any command line. The run ends with `DONE` or
+`FAILED` (and the reason) in the inbox folder.
+
+## Extensions
+
+A mod under test adds its own state, its own idea of "quiet" and its own verbs
+with one class and no dependency on Rehearsal. The class has a public
+no-argument constructor and any of these public methods, called by name:
+
+```java
+String name()                       // the key of its state (default: the class's simple name)
+Map<String, Object> state()         // added to "state", "wait stable" and replay replies
+Boolean quiet()                     // "wait stable": false while busy, null for no opinion
+String run(List<String> words)      // a verb: a reply message, or null when the verb is not its own;
+                                    // IllegalArgumentException for a wrong use (its message is the reply)
+```
+
+The mod ships the class in its own jar, where it does nothing without
+Rehearsal; the run names it in `-Drehearsal.extensions`.
+
+## Scripts
+
+Python 3.11+, run with `python -I` (or `uv run`). Machine paths go in
+`local.properties` (gitignored, see `local.properties.example`).
+
+- `scripts/fabric_pack.py`: starts a Fabric pack instance in production
+  (CurseForge's install, the real Fabric Loader on the vanilla jar) in a run
+  dir of its own, with Rehearsal and the mods under test (`--mod`), a fresh
+  template world, extensions. The instance is only read.
+- `scripts/neoforge_pack.py`: launches a NeoForge pack instance in place
+  through portablemc, with Rehearsal and the mods under test, a scenario
+  (`--scenario`) or the inbox (`--inbox`); everything it changes in the
+  instance is put back.
+- `scripts/run-commands.sh <run dir> <command file> [timeout]` (Git Bash):
+  waits for the inbox, drops the file, waits for the reply to `quit`; closes
+  the game on a crash or a timeout. `REHEARSAL_FLIGHTS=<dir>` copies test
+  flights in first.
+- `scripts/compare.py <run A> <run B>`: SSIM of the screenshots of the same
+  name and frame time statistics of two scenario runs.
+- `scripts/analyze_multi.py <run>`: a variants by positions table of one run
+  (measures named `<variant>_<position>`, repeats `#r<n>`).
+
+## Build
+
+```
+./gradlew build
+```
+
+Both jars are copied to `output/`. `core` holds what needs no Minecraft (the
+command language, the inbox, scenarios, flights) and its unit tests.
+
+## License
+
+LGPL-3.0-only (`LICENSE`, `COPYING`).

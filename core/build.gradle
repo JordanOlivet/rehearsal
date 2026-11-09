@@ -1,0 +1,9 @@
+plugins {
+    id 'rehearsal-java'
+}
+
+dependencies {
+    // JSON scenarios (the game ships Gson; compile only, as the mod jar does not bundle it).
+    compileOnly 'com.google.code.gson:gson:2.11.0'
+    testImplementation 'com.google.code.gson:gson:2.11.0'
+}

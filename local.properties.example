@@ -1,0 +1,9 @@
+# Copy to local.properties (gitignored) and set this machine's paths. Never
+# write a path outside the repository into a tracked file: cite the key.
+
+# A Fabric pack instance for scripts/fabric_pack.py, e.g. a CurseForge
+# instance folder (its install is <curseforge>/minecraft/Install).
+rehearsal.fabricPack.dir=C:/Users/<you>/curseforge/minecraft/Instances/<fabric pack>
+
+# A NeoForge pack instance for scripts/neoforge_pack.py.
+rehearsal.neoforgePack.dir=C:/Users/<you>/curseforge/minecraft/Instances/<neoforge pack>
