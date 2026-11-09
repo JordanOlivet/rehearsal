@@ -147,7 +147,8 @@ def main() -> int:
             jvm.append('-Drehearsal.extensions=' + ','.join(args.extension))
         if args.scenario:
             jvm.append('-Drehearsal.scenario=' + str(Path(args.scenario).resolve()))
-        cmd = ['uvx', 'portablemc', '--work-dir', str(instance), 'start', f'neoforge:{neoforge}',
+        # portablemc 5 rewrote its command line: pinned to the 4 series this script speaks.
+        cmd = ['uvx', '--from', 'portablemc<5', 'portablemc', '--work-dir', str(instance), 'start', f'neoforge:{neoforge}',
                '-u', 'Rehearsal', '--resolution', args.resolution]
         java = instance.parent.parent / 'Install' / 'java' / 'Jre_21' / 'bin' / 'javaw.exe'
         if java.exists():
