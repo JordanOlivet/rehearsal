@@ -227,14 +227,16 @@ public final class RehearsalClient {
                 reply(e, true, Map.of());
             }
             case Command.Screenshot s -> {
-                if (s.hud() || mc.options.hideGui) {
-                    screenshot(mc, s);
-                    return true;
+                shot = null;
+                shotStarted = false;
+                hudHidden = false;
+                waitUntilTick = ticks;
+                if (!s.hud() && !mc.options.hideGui) {
+                    hudWas = mc.options.hideGui;
+                    mc.options.hideGui = true;
+                    hudHidden = true;
+                    waitUntilTick = ticks + HUD_HIDE_TICKS;
                 }
-                hudWas = mc.options.hideGui;
-                mc.options.hideGui = true;
-                hudHidden = true;
-                waitUntilTick = ticks + HUD_HIDE_TICKS;
                 return false;
             }
             case Command.State ignored -> reply(e, true, state(mc));
@@ -328,10 +330,21 @@ public final class RehearsalClient {
                 if (ticks < waitUntilTick) {
                     return false;
                 }
-                screenshot(mc, s);
+                if (!shotStarted) {
+                    shotStarted = true;
+                    captureShot(mc, s.name(), result -> shot = result);
+                }
+                if (shot == null) {
+                    return false; // the frame's read back is on its way (1.21.5 on)
+                }
                 if (hudHidden) {
                     mc.options.hideGui = hudWas;
                     hudHidden = false;
+                }
+                if (shot.containsKey("error")) {
+                    reply(current, false, shot);
+                } else {
+                    reply(current, true, shot);
                 }
             }
             case Command.WaitStable ignored -> {
@@ -416,7 +429,11 @@ public final class RehearsalClient {
         } else if (w.create()) {
             Rehearsal.LOG.info("Rehearsal: creating the world {} (seed {})", w.name(), w.seed());
             LevelSettings settings = new LevelSettings(w.name(), GameType.CREATIVE, false, Difficulty.NORMAL, true,
+                    //? if >=1.21.11 {
+                    /*new GameRules(WorldDataConfiguration.DEFAULT.enabledFeatures()), WorldDataConfiguration.DEFAULT);
+                    *///?} else {
                     new GameRules(), WorldDataConfiguration.DEFAULT);
+                    //?}
             mc.createWorldOpenFlows().createFreshLevel(w.name(), settings, new WorldOptions(w.seed(), true, false),
                     WorldPresets::createNormalWorldDimensions, mc.screen);
         } else {
@@ -471,26 +488,49 @@ public final class RehearsalClient {
         return Math.round(v * 100) / 100.0;
     }
 
-    /** The last frame of the main render target, as the game's own screenshot reads it. */
-    private void screenshot(Minecraft mc, Command.Screenshot s) {
+    /** The screenshot in flight: its reply fields once written, or an {@code error} field. */
+    private volatile Map<String, Object> shot;
+    private boolean shotStarted;
+
+    /**
+     * The last frame of the main render target, as the game's own screenshot
+     * reads it, written to {@code shots/<name>.png}; {@code done} gets the
+     * reply's fields. Up to 1.21.4 at once; since 1.21.5 the game reads the
+     * frame back from the GPU and hands it over a frame or two later.
+     */
+    private void captureShot(Minecraft mc, String name, java.util.function.Consumer<Map<String, Object>> done) {
+        Path file = inbox.shots().resolve(name + ".png");
         try {
-            reply(current, true, writeShot(mc, s.name()));
-        } catch (IOException | RuntimeException ex) {
-            Rehearsal.LOG.warn("Rehearsal: screenshot {} failed", s.name(), ex);
-            reply(current, false, Map.of("error", String.valueOf(ex.getMessage())));
+            //? if >=1.21.11 {
+            /*Screenshot.takeScreenshot(mc.getMainRenderTarget(), image -> {
+                try (image) {
+                    done.accept(writeShot(image, file));
+                } catch (IOException | RuntimeException ex) {
+                    done.accept(shotFailed(name, ex));
+                }
+            });
+            *///?} else {
+            try (NativeImage image = Screenshot.takeScreenshot(mc.getMainRenderTarget())) {
+                done.accept(writeShot(image, file));
+            }
+            //?}
+        } catch (Exception ex) { // IOException up to 1.21.4, the game's own exceptions since
+            done.accept(shotFailed(name, ex));
         }
     }
 
-    private Map<String, Object> writeShot(Minecraft mc, String name) throws IOException {
-        Path file = inbox.shots().resolve(name + ".png");
-        try (NativeImage image = Screenshot.takeScreenshot(mc.getMainRenderTarget())) {
-            image.writeToFile(file);
-            Map<String, Object> fields = new LinkedHashMap<>();
-            fields.put("path", file.toAbsolutePath().toString());
-            fields.put("width", image.getWidth());
-            fields.put("height", image.getHeight());
-            return fields;
-        }
+    private static Map<String, Object> writeShot(NativeImage image, Path file) throws IOException {
+        image.writeToFile(file);
+        Map<String, Object> fields = new LinkedHashMap<>();
+        fields.put("path", file.toAbsolutePath().toString());
+        fields.put("width", image.getWidth());
+        fields.put("height", image.getHeight());
+        return fields;
+    }
+
+    private static Map<String, Object> shotFailed(String name, Exception ex) {
+        Rehearsal.LOG.warn("Rehearsal: screenshot {} failed", name, ex);
+        return Map.of("error", String.valueOf(ex.getMessage()));
     }
 
     /** Loads the flight and goes to its start; true when it is already done (it failed). */
@@ -551,11 +591,8 @@ public final class RehearsalClient {
         p.setXRot(s.pitch());
         p.setYHeadRot(s.yaw());
         if (r.every() > 0 && replayPlayed % r.every() == 0) {
-            try {
-                writeShot(mc, String.format(Locale.ROOT, "%s-%05d", r.name(), replayPlayed));
-            } catch (IOException | RuntimeException ex) {
-                Rehearsal.LOG.warn("Rehearsal: replay screenshot failed", ex);
-            }
+            captureShot(mc, String.format(Locale.ROOT, "%s-%05d", r.name(), replayPlayed), fields -> {
+            });
         }
         replayPlayed++;
         replayAt += r.speed();

@@ -39,6 +39,11 @@ stonecutter.parameters { sc ->
         r.replace('.getLookVector()', '.forwardVector()')
         r.replace('.isSectionCompiled(', '.isSectionCompiledAndVisible(')
     }
+    // 1.21.11: game rules move to their own package; the window's GLFW handle is handle().
+    sc.replacements.string(atLeast('1.21.11')) { r ->
+        r.replace('net.minecraft.world.level.GameRules', 'net.minecraft.world.level.gamerules.GameRules')
+        r.replace('getWindow().getWindow()', 'getWindow().handle()')
+    }
     // NeoForge 21.11 (FML 10): the environment's getters, the client's own packet distributor.
     sc.replacements.string(atLeast('1.21.11')) { r ->
         r.replace('FMLEnvironment.dist', 'FMLEnvironment.getDist()')
