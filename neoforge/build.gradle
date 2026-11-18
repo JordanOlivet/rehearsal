@@ -15,6 +15,7 @@ neoForge {
         }
         client {
             client()
+            gameDirectory = versionedRunDir('run')
             systemProperty('rehearsal', 'true')
         }
     }

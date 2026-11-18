@@ -1,0 +1,51 @@
+// The root build file is Stonecutter's controller: the line `stonecutter.active`
+// names the Minecraft version the shared sources are written for now; its tasks
+// switch them to another version.
+plugins {
+    id 'dev.kikugie.stonecutter'
+    // see https://fabricmc.net/develop/ for new versions
+    id 'fabric-loom' version '1.16.3' apply false
+    // see https://projects.neoforged.net/neoforged/moddevgradle for new versions
+    id 'net.neoforged.moddev' version '2.0.148' apply false
+}
+
+stonecutter.active '1.21.1'
+
+// Renames between versions, applied to the whole source of a node (ADR-165): the
+// sources are written for 1.21.1 (the active version), and these turn its names into
+// a later version's. A rename here must be one to one, and its new name absent from
+// the 1.21.1 sources, since switching the active version applies it backwards too.
+// Anything else goes in Stonecutter comments or a compat class.
+stonecutter.parameters { sc ->
+    def atLeast = { String version -> sc.compare(sc.current.version, version) >= 0 }
+    // 1.21.2: the level's height accessors and registry lookups.
+    sc.replacements.string(atLeast('1.21.2')) { r ->
+        r.replace('getMinBuildHeight()', 'getMinY()')
+        r.replace('getMaxBuildHeight()', 'getMaxY() + 1')
+        r.replace('getMinSection()', 'getMinSectionY()')
+        r.replace('registryOrThrow(', 'lookupOrThrow(')
+    }
+    // 1.21.5: the OpenGL state manager moves with the GPU device's OpenGL backend.
+    sc.replacements.string(atLeast('1.21.5')) { r ->
+        r.replace('com.mojang.blaze3d.platform.GlStateManager', 'com.mojang.blaze3d.opengl.GlStateManager')
+    }
+    // 1.21.11: ResourceLocation becomes Identifier, ResourceKey.location() identifier().
+    sc.replacements.string(atLeast('1.21.11')) { r ->
+        r.replace('ResourceLocation', 'Identifier')
+        r.replace('.location()', '.identifier()')
+        // The camera's accessors, and the compiled check that waits for a section's fade-in.
+        r.replace('camera.getPosition()', 'camera.position()')
+        r.replace('camera.getBlockPosition()', 'camera.blockPosition()')
+        r.replace('.getLookVector()', '.forwardVector()')
+        r.replace('.isSectionCompiled(', '.isSectionCompiledAndVisible(')
+    }
+    // NeoForge 21.11 (FML 10): the environment's getters, the client's own packet distributor.
+    sc.replacements.string(atLeast('1.21.11')) { r ->
+        r.replace('FMLEnvironment.dist', 'FMLEnvironment.getDist()')
+        r.replace('FMLEnvironment.production', 'FMLEnvironment.isProduction()')
+        r.replace('PacketDistributor.sendToServer(', 'net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(')
+    }
+}
+
+// The active version, for the dev task aliases of the loader projects.
+ext.activeMinecraftVersion = stonecutter.current.project

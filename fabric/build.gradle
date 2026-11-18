@@ -22,7 +22,7 @@ loom {
             client()
             setConfigName('Fabric Client')
             ideConfigGenerated(true)
-            runDir('runs/client')
+            runDir(relativePath(versionedRunDir('runs/client')))
             property('rehearsal', 'true')
         }
     }
