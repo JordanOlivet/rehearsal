@@ -16,6 +16,20 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(Window.class)
 public abstract class WindowMixin {
 
+    //? if >=26.1 {
+    /*// Since 26.1 the window, not the game, keeps whether it has the focus; GLFW reports only
+    // changes, so a window created without it would count as focused.
+    @org.spongepowered.asm.mixin.Shadow
+    private boolean focused;
+
+    @Inject(method = "<init>", at = @At("RETURN"))
+    private void rehearsal$startUnfocused(CallbackInfo ci) {
+        if (RehearsalWindow.LAUNCH != RehearsalWindow.Mode.NORMAL) {
+            focused = false;
+        }
+    }
+    *///?}
+
     @Inject(method = "<init>",
             at = @At(value = "INVOKE",
                     target = "Lorg/lwjgl/glfw/GLFW;glfwCreateWindow(IILjava/lang/CharSequence;JJ)J",

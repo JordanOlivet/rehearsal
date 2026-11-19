@@ -5,9 +5,12 @@ plugins {
 
 neoForge {
     version = neoforge_version
-    parchment {
-        minecraftVersion = parchment_minecraft
-        mappingsVersion = parchment_version
+    // Parameter names from Parchment while the game is obfuscated (before 26.1).
+    if (project.hasProperty('parchment_version')) {
+        parchment {
+            minecraftVersion = parchment_minecraft
+            mappingsVersion = parchment_version
+        }
     }
     runs {
         configureEach {

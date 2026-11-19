@@ -86,7 +86,13 @@ public final class RehearsalWindow {
             User32.ShowWindow(hwnd, User32.SW_MINIMIZE); // hands the focus back
         }
         User32.ShowWindow(hwnd, User32.SW_SHOWNOACTIVATE);
+        //? if >=26.1 {
+        /*// LWJGL 3.4 (26.1) takes a buffer for the last error first; none is read.
+        User32.SetWindowPos(null, hwnd, User32.HWND_BOTTOM, 0, 0, 0, 0,
+                User32.SWP_NOMOVE | User32.SWP_NOSIZE | User32.SWP_NOACTIVATE);
+        *///?} else {
         User32.SetWindowPos(hwnd, User32.HWND_BOTTOM, 0, 0, 0, 0,
                 User32.SWP_NOMOVE | User32.SWP_NOSIZE | User32.SWP_NOACTIVATE);
+        //?}
     }
 }

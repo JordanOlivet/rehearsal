@@ -97,7 +97,9 @@ gradle.beforeProject { p ->
         def props = new Properties()
         file.withReader('UTF-8') { props.load(it) }
         props.each { key, value ->
-            if (!p.hasProperty(key as String)) {
+            // Version properties win over gradle.properties (java_version, 25 from 26.1);
+            // -P and local.properties win over them.
+            if (!gradle.startParameter.projectProperties.containsKey(key) && !localProperties.containsKey(key)) {
                 p.ext.set(key as String, value)
             }
         }

@@ -19,6 +19,19 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(Minecraft.class)
 public abstract class MinecraftMixin {
 
+    //? if >=26.1 {
+    /*// Since 26.1 the window keeps its own focus (WindowMixin starts it unfocused): opcode 181 is PUTFIELD; the
+    // window is handed back once the game holds it.
+    @Inject(method = "<init>",
+            at = @At(value = "FIELD", target = "Lnet/minecraft/client/Minecraft;window:Lcom/mojang/blaze3d/platform/Window;",
+                    opcode = 181, shift = At.Shift.AFTER))
+    private void rehearsal$window(CallbackInfo ci) {
+        if (RehearsalWindow.LAUNCH != RehearsalWindow.Mode.NORMAL) {
+            Minecraft self = (Minecraft) (Object) this;
+            RehearsalWindow.afterCreate(self.getWindow().getWindow());
+        }
+    }
+    *///?} else {
     @Inject(method = "<init>",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;setWindowActive(Z)V",
                     shift = At.Shift.AFTER))
@@ -29,6 +42,7 @@ public abstract class MinecraftMixin {
             RehearsalWindow.afterCreate(self.getWindow().getWindow());
         }
     }
+    //?}
 
     @Inject(method = "runTick", at = @At("TAIL"))
     private void rehearsal$frame(boolean renderLevel, CallbackInfo ci) {

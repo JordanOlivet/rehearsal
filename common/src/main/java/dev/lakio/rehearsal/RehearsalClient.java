@@ -158,9 +158,37 @@ public final class RehearsalClient {
         return r;
     }
 
+    /** The screen open at the last tick, to log each new one. */
+    private Object lastScreen;
+
+    /** The world upgrade's last question answered (backup, then join), so each is answered once. */
+    private Object answeredBackup;
+
     private void run(Minecraft mc) {
         ticks++;
         titleTicks = mc.screen instanceof TitleScreen ? titleTicks + 1 : 0;
+        // Each screen the run meets goes to the log, so a run that stops on one says which.
+        if (mc.screen != lastScreen) {
+            lastScreen = mc.screen;
+            Rehearsal.LOG.info("Rehearsal: screen {}", mc.screen == null ? "none"
+                    : mc.screen.getClass().getName() + " (" + mc.screen.getTitle().getString() + ")");
+        }
+        // A test world made by an older version asks for a backup before its upgrade (26.1 asks it
+        // of every 1.21.x world): a test run plays copies, so it goes on without one.
+        if (mc.screen instanceof net.minecraft.client.gui.screens.BackupConfirmScreen backup
+                && backup != answeredBackup) {
+            answeredBackup = backup;
+            Rehearsal.LOG.info("Rehearsal: the world asks for a backup before its upgrade; going on without one");
+            ((dev.lakio.rehearsal.mixin.BackupConfirmScreenAccessor) backup).rehearsal$onProceed().proceed(false, false);
+        }
+        // 26.1 then asks whether to join the upgraded world now: yes.
+        if (mc.screen instanceof net.minecraft.client.gui.screens.ConfirmScreen confirm && confirm != answeredBackup
+                && confirm.getTitle().getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents key
+                && key.getKey().equals("upgradeWorld.done")) {
+            answeredBackup = confirm;
+            Rehearsal.LOG.info("Rehearsal: the world's upgrade is done; joining it");
+            ((dev.lakio.rehearsal.mixin.ConfirmScreenAccessor) confirm).rehearsal$callback().accept(true);
+        }
         // The user's mouse never turns the camera of a test they are not looking at.
         if (!mc.isWindowActive() && mc.level != null && mc.mouseHandler.isMouseGrabbed()) {
             mc.mouseHandler.releaseMouse();
@@ -231,9 +259,9 @@ public final class RehearsalClient {
                 shotStarted = false;
                 hudHidden = false;
                 waitUntilTick = ticks;
-                if (!s.hud() && !mc.options.hideGui) {
-                    hudWas = mc.options.hideGui;
-                    mc.options.hideGui = true;
+                if (!s.hud() && !guiHidden(mc)) {
+                    hudWas = guiHidden(mc);
+                    setGuiHidden(mc, true);
                     hudHidden = true;
                     waitUntilTick = ticks + HUD_HIDE_TICKS;
                 }
@@ -338,7 +366,7 @@ public final class RehearsalClient {
                     return false; // the frame's read back is on its way (1.21.5 on)
                 }
                 if (hudHidden) {
-                    mc.options.hideGui = hudWas;
+                    setGuiHidden(mc, hudWas);
                     hudHidden = false;
                 }
                 if (shot.containsKey("error")) {
@@ -428,12 +456,19 @@ public final class RehearsalClient {
             });
         } else if (w.create()) {
             Rehearsal.LOG.info("Rehearsal: creating the world {} (seed {})", w.name(), w.seed());
+            //? if >=26.1 {
+            /*// Since 26.1 the settings hold no game rules (the defaults apply) and a difficulty record.
+            LevelSettings settings = new LevelSettings(w.name(), GameType.CREATIVE,
+                    new LevelSettings.DifficultySettings(Difficulty.NORMAL, false, false), true,
+                    WorldDataConfiguration.DEFAULT);
+            *///?} else {
             LevelSettings settings = new LevelSettings(w.name(), GameType.CREATIVE, false, Difficulty.NORMAL, true,
                     //? if >=1.21.11 {
                     /*new GameRules(WorldDataConfiguration.DEFAULT.enabledFeatures()), WorldDataConfiguration.DEFAULT);
                     *///?} else {
                     new GameRules(), WorldDataConfiguration.DEFAULT);
                     //?}
+            //?}
             mc.createWorldOpenFlows().createFreshLevel(w.name(), settings, new WorldOptions(w.seed(), true, false),
                     WorldPresets::createNormalWorldDimensions, mc.screen);
         } else {
@@ -560,9 +595,9 @@ public final class RehearsalClient {
                     first.pitch()).asCommand());
             waitUntilTick = ticks + REPLAY_TELEPORT_TICKS;
         }
-        if (r.every() > 0 && !mc.options.hideGui) {
+        if (r.every() > 0 && !guiHidden(mc)) {
             hudWas = false;
-            mc.options.hideGui = true;
+            setGuiHidden(mc, true);
             hudHidden = true;
         }
         Rehearsal.LOG.info("Rehearsal: replaying {} ({} ticks at speed {})", file, path.ticks(), r.speed());
@@ -611,7 +646,7 @@ public final class RehearsalClient {
     private void endReplay(Minecraft mc) {
         replay = null;
         if (hudHidden) {
-            mc.options.hideGui = hudWas;
+            setGuiHidden(mc, hudWas);
             hudHidden = false;
         }
     }
@@ -659,5 +694,24 @@ public final class RehearsalClient {
         Rehearsal.LOG.info("Rehearsal scenario {}: {}", ok ? "done" : "FAILED", reason);
         queue.clear();
         mc.stop();
+    }
+
+    /** Whether the HUD is hidden (F1): an option up to 26.1, the HUD's own state since 26.2. */
+    private static boolean guiHidden(Minecraft mc) {
+        //? if >=26.2 {
+        /*return mc.gui.hud.isHidden();
+        *///?} else {
+        return mc.options.hideGui;
+        //?}
+    }
+
+    private static void setGuiHidden(Minecraft mc, boolean hidden) {
+        //? if >=26.2 {
+        /*if (mc.gui.hud.isHidden() != hidden) {
+            mc.gui.hud.toggle();
+        }
+        *///?} else {
+        mc.options.hideGui = hidden;
+        //?}
     }
 }

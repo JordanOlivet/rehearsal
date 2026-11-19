@@ -3,8 +3,10 @@
 // switch them to another version.
 plugins {
     id 'dev.kikugie.stonecutter'
-    // see https://fabricmc.net/develop/ for new versions
-    id 'fabric-loom' version '1.16.3' apply false
+    // see https://fabricmc.net/develop/ for new versions. One jar, two plugins: Loom
+    // with remapping for the obfuscated versions (1.21.x), without from 26.1. Loom 1.19
+    // runs on Java 25 and Gradle 9.8+ (gradle/gradle-daemon-jvm.properties).
+    id 'net.fabricmc.fabric-loom' version '1.19.4' apply false
     // see https://projects.neoforged.net/neoforged/moddevgradle for new versions
     id 'net.neoforged.moddev' version '2.0.148' apply false
 }
@@ -43,6 +45,18 @@ stonecutter.parameters { sc ->
     sc.replacements.string(atLeast('1.21.11')) { r ->
         r.replace('net.minecraft.world.level.GameRules', 'net.minecraft.world.level.gamerules.GameRules')
         r.replace('getWindow().getWindow()', 'getWindow().handle()')
+    }
+    // 26.1: the GUI draws through an extractor of render state.
+    sc.replacements.string(atLeast('26.1')) { r ->
+        r.replace('GuiGraphics', 'GuiGraphicsExtractor')
+    }
+    // 26.2: the open screen is the GUI's, the main target and camera the game renderer's.
+    sc.replacements.string(atLeast('26.2')) { r ->
+        r.replace('mc.setScreen(', 'mc.gui.setScreen(')
+        r.replace('minecraft.setScreen(', 'minecraft.gui.setScreen(')
+        r.replace('mc.screen', 'mc.gui.screen()')
+        r.replace('getMainRenderTarget()', 'gameRenderer.mainRenderTarget()')
+        r.replace('gameRenderer.getMainCamera()', 'gameRenderer.mainCamera()')
     }
     // NeoForge 21.11 (FML 10): the environment's getters, the client's own packet distributor.
     sc.replacements.string(atLeast('1.21.11')) { r ->

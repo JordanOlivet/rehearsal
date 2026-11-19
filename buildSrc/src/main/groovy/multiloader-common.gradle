@@ -23,8 +23,15 @@ ext.versionedRunDir = { String path ->
 
 // Code and resources of this Minecraft version alone: a file that differs as a whole
 // between versions lives in src/versioned/<minecraft version>/ of the branch.
-sourceSets.main.java.srcDir(new File(branchDir, "src/versioned/${minecraft_version}/java"))
-sourceSets.main.resources.srcDir(new File(branchDir, "src/versioned/${minecraft_version}/resources"))
+// A node takes the folder of the newest version not above its own: src/versioned/26.1/
+// serves 26.1.2 and 26.2 until one of them needs a folder of its own.
+def versionedDirs = (new File(branchDir, 'src/versioned').listFiles() ?: [] as File[])
+        .findAll { it.directory && stonecutter.compare(it.name, minecraft_version as String) <= 0 }
+def versionedDir = versionedDirs.max { a, b -> stonecutter.compare(a.name, b.name) }
+if (versionedDir != null) {
+    sourceSets.main.java.srcDir(new File(versionedDir, 'java'))
+    sourceSets.main.resources.srcDir(new File(versionedDir, 'resources'))
+}
 
 base {
     archivesName = "${mod_id}-${platform}-${minecraft_version}"

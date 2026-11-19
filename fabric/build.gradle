@@ -1,22 +1,29 @@
 plugins {
     id 'multiloader-loader'
-    id 'fabric-loom'
 }
+
+// 26.1 on, the game ships unobfuscated: Loom without remapping, the mods on the plain
+// configurations and no mappings. Before, Loom remaps to Mojang's names with Parchment's.
+def unobfuscated = mcAtLeast('26.1')
+apply plugin: unobfuscated ? 'net.fabricmc.fabric-loom' : 'net.fabricmc.fabric-loom-remap'
+// A configuration that holds mods: modImplementation before 26.1, implementation from it.
+def mod = { String configuration -> unobfuscated ? configuration : "mod${configuration.capitalize()}" }
 
 dependencies {
     minecraft "com.mojang:minecraft:${minecraft_version}"
-    mappings loom.layered {
-        officialMojangMappings()
-        parchment("org.parchmentmc.data:parchment-${parchment_minecraft}:${parchment_version}@zip")
+    if (!unobfuscated) {
+        mappings loom.layered {
+            officialMojangMappings()
+            parchment("org.parchmentmc.data:parchment-${parchment_minecraft}:${parchment_version}@zip")
+        }
     }
-    modImplementation "net.fabricmc:fabric-loader:${fabric_loader_version}"
-    modImplementation "net.fabricmc.fabric-api:fabric-api:${fabric_version}"
+    add(mod('implementation'), "net.fabricmc:fabric-loader:${fabric_loader_version}")
+    add(mod('implementation'), "net.fabricmc.fabric-api:fabric-api:${fabric_version}")
 }
 
 loom {
-    mixin {
-        defaultRefmapName.set("${mod_id}.refmap.json")
-    }
+    // No refmap: since Loom 1.19 the remapped jar's mixins name their targets in
+    // intermediary themselves, and 26.1 on needs none.
     runs {
         client {
             client()
