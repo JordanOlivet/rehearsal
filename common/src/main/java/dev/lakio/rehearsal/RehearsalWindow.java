@@ -70,6 +70,14 @@ public final class RehearsalWindow {
         }
     }
 
+    /** After a loader showed the window again (NeoForge 26.3's hand-off): the launch mode once more. */
+    public static void afterHandoff(long window) {
+        boolean focused = focused(window);
+        apply(window, LAUNCH);
+        Rehearsal.LOG.info("Rehearsal window: {} again after the loader showed it (it had the focus: {})",
+                LAUNCH.name().toLowerCase(Locale.ROOT), focused);
+    }
+
     /**
      * Puts the window in {@code mode} without taking the focus. Leaving a
      * focused window hands the focus to the window under it, as a click on
@@ -128,7 +136,8 @@ public final class RehearsalWindow {
     /** Whether the window has the keyboard focus (GLFW up to 26.2, SDL3 since 26.3). */
     private static boolean focused(long window) {
         //? if >=26.3 {
-        /*return (SDLVideo.SDL_GetWindowFlags(window) & SDLVideo.SDL_WINDOW_INPUT_FOCUS) != 0;
+        /*// SDL's flag follows its events: at launch, before they are pumped, it may lag.
+        return (SDLVideo.SDL_GetWindowFlags(window) & SDLVideo.SDL_WINDOW_INPUT_FOCUS) != 0;
         *///?} else {
         return GLFW.glfwGetWindowAttrib(window, GLFW.GLFW_FOCUSED) == GLFW.GLFW_TRUE;
         //?}

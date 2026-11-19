@@ -31,7 +31,22 @@ public abstract class MinecraftMixin {
             RehearsalWindow.afterCreate(self.getWindow().getWindow());
         }
     }
-    *///?} else {
+    *///?}
+    //? if >=26.3 {
+    /*// NeoForge 26.3 shows the game's window once it holds it (its early window's hand-off, which
+    // just shows it when the early window is off): the launch mode goes back on after it.
+    @Inject(method = "<init>",
+            at = @At(value = "INVOKE", target = "Lnet/neoforged/neoforge/client/loading/earlydisplay/EarlyWindowHandoff;completeWindowHandoff(Lcom/mojang/blaze3d/platform/Window;)V",
+                    shift = At.Shift.AFTER),
+            require = 0)
+    private void rehearsal$afterNeoForgeHandoff(CallbackInfo ci) {
+        if (RehearsalWindow.LAUNCH != RehearsalWindow.Mode.NORMAL) {
+            Minecraft self = (Minecraft) (Object) this;
+            RehearsalWindow.afterHandoff(self.getWindow().getWindow());
+        }
+    }
+    *///?}
+    //? if <26.1 {
     @Inject(method = "<init>",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;setWindowActive(Z)V",
                     shift = At.Shift.AFTER))
