@@ -6,6 +6,9 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+//? if >=26.3 {
+/*import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+*///?}
 
 /**
  * A test client's window is created without the focus ({@link RehearsalWindow}):
@@ -27,6 +30,14 @@ public abstract class WindowMixin {
         if (RehearsalWindow.LAUNCH != RehearsalWindow.Mode.NORMAL) {
             focused = false;
         }
+    }
+    *///?}
+
+    //? if >=26.3 {
+    /*// Since 26.3 the window is SDL3's, created by the graphics backend in Window.createWindow.
+    @Inject(method = "createWindow", at = @At("HEAD"), require = 0)
+    private void rehearsal$unfocusedSdl(CallbackInfoReturnable<Long> cir) {
+        RehearsalWindow.beforeCreate();
     }
     *///?}
 

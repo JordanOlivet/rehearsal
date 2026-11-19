@@ -1,7 +1,13 @@
 package dev.lakio.rehearsal;
 
+//? if >=26.3 {
+/*import org.lwjgl.sdl.SDLHints;
+import org.lwjgl.sdl.SDLProperties;
+import org.lwjgl.sdl.SDLVideo;
+*///?} else {
 import org.lwjgl.glfw.GLFW;
 import org.lwjgl.glfw.GLFWNativeWin32;
+//?}
 import org.lwjgl.system.Platform;
 import org.lwjgl.system.windows.User32;
 
@@ -44,15 +50,20 @@ public final class RehearsalWindow {
     /** Before the game creates its window. */
     public static void beforeCreate() {
         if (LAUNCH != Mode.NORMAL) {
+            //? if >=26.3 {
+            /*// Since 26.3 the window is SDL3's: shown without being activated.
+            SDLHints.SDL_SetHint(SDLHints.SDL_HINT_WINDOW_ACTIVATE_WHEN_SHOWN, "0");
+            *///?} else {
             GLFW.glfwWindowHint(GLFW.GLFW_FOCUSED, GLFW.GLFW_FALSE);
             GLFW.glfwWindowHint(GLFW.GLFW_FOCUS_ON_SHOW, GLFW.GLFW_FALSE);
+            //?}
         }
     }
 
     /** Once the game holds its window, at launch. */
     public static void afterCreate(long window) {
         if (LAUNCH != Mode.NORMAL) {
-            boolean focused = GLFW.glfwGetWindowAttrib(window, GLFW.GLFW_FOCUSED) == GLFW.GLFW_TRUE;
+            boolean focused = focused(window);
             apply(window, LAUNCH);
             Rehearsal.LOG.info("Rehearsal window: {} at launch (it had the focus: {})",
                     LAUNCH.name().toLowerCase(Locale.ROOT), focused);
@@ -66,18 +77,36 @@ public final class RehearsalWindow {
      * focused: the user asked to see it.
      */
     public static void apply(long window, Mode mode) {
+        //? if >=26.3 {
+        /*SDLHints.SDL_SetHint(SDLHints.SDL_HINT_WINDOW_ACTIVATE_WHEN_SHOWN, mode == Mode.NORMAL ? "1" : "0");
+        if (mode == Mode.NORMAL) {
+            SDLVideo.SDL_RestoreWindow(window);
+            SDLVideo.SDL_RaiseWindow(window);
+            return;
+        }
+        *///?} else {
         GLFW.glfwSetWindowAttrib(window, GLFW.GLFW_FOCUS_ON_SHOW, mode == Mode.NORMAL ? GLFW.GLFW_TRUE : GLFW.GLFW_FALSE);
         if (mode == Mode.NORMAL) {
             GLFW.glfwRestoreWindow(window);
             GLFW.glfwFocusWindow(window);
             return;
         }
-        boolean focused = GLFW.glfwGetWindowAttrib(window, GLFW.GLFW_FOCUSED) == GLFW.GLFW_TRUE;
+        //?}
+        boolean focused = focused(window);
         if (Platform.get() != Platform.WINDOWS) {
+            //? if >=26.3 {
+            /*SDLVideo.SDL_MinimizeWindow(window); // no z-order call outside Windows: the taskbar for both
+            *///?} else {
             GLFW.glfwIconifyWindow(window); // no z-order call outside Windows: the taskbar for both
+            //?}
             return;
         }
+        //? if >=26.3 {
+        /*long hwnd = SDLProperties.SDL_GetPointerProperty(SDLVideo.SDL_GetWindowProperties(window),
+                SDLVideo.SDL_PROP_WINDOW_WIN32_HWND_POINTER, 0L);
+        *///?} else {
         long hwnd = GLFWNativeWin32.glfwGetWin32Window(window);
+        //?}
         if (mode == Mode.MINIMIZED) {
             User32.ShowWindow(hwnd, focused ? User32.SW_MINIMIZE : User32.SW_SHOWMINNOACTIVE);
             return;
@@ -93,6 +122,15 @@ public final class RehearsalWindow {
         *///?} else {
         User32.SetWindowPos(hwnd, User32.HWND_BOTTOM, 0, 0, 0, 0,
                 User32.SWP_NOMOVE | User32.SWP_NOSIZE | User32.SWP_NOACTIVATE);
+        //?}
+    }
+
+    /** Whether the window has the keyboard focus (GLFW up to 26.2, SDL3 since 26.3). */
+    private static boolean focused(long window) {
+        //? if >=26.3 {
+        /*return (SDLVideo.SDL_GetWindowFlags(window) & SDLVideo.SDL_WINDOW_INPUT_FOCUS) != 0;
+        *///?} else {
+        return GLFW.glfwGetWindowAttrib(window, GLFW.GLFW_FOCUSED) == GLFW.GLFW_TRUE;
         //?}
     }
 }
