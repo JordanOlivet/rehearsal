@@ -34,6 +34,17 @@ public abstract class WindowMixin {
     *///?}
 
     //? if >=26.3 {
+    /*// A run that stops by itself says why: SDL's quit (256), terminating (257) or close request
+    // (528), with the window's state when it came.
+    @Inject(method = "handleEvent", at = @At("HEAD"), require = 0)
+    private void rehearsal$closeEvent(org.lwjgl.sdl.SDL_Event event, CallbackInfo ci) {
+        int type = event.type();
+        if (type == 256 || type == 257 || type == 528) {
+            RehearsalWindow.closeEvent(((Window) (Object) this).handle(), type);
+        }
+    }
+    *///?}
+    //? if >=26.3 {
     /*// Since 26.3 the window is SDL3's, created by the graphics backend in Window.createWindow.
     @Inject(method = "createWindow", at = @At("HEAD"), require = 0)
     private void rehearsal$unfocusedSdl(CallbackInfoReturnable<Long> cir) {

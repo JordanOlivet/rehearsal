@@ -59,6 +59,19 @@ public abstract class MinecraftMixin {
     }
     //?}
 
+    /** Who stopped the game: a run that ends without its quit command says so. */
+    @Inject(method = "stop", at = @At("HEAD"), require = 0)
+    private void rehearsal$stop(CallbackInfo ci) {
+        if (dev.lakio.rehearsal.Rehearsal.ENABLED) {
+            StringBuilder trace = new StringBuilder();
+            StackTraceElement[] stack = Thread.currentThread().getStackTrace();
+            for (int i = 2; i < Math.min(stack.length, 10); i++) {
+                trace.append(System.lineSeparator()).append("\tat ").append(stack[i]);
+            }
+            dev.lakio.rehearsal.Rehearsal.LOG.info("Rehearsal: the game was asked to stop{}", trace);
+        }
+    }
+
     @Inject(method = "runTick", at = @At("TAIL"))
     private void rehearsal$frame(boolean renderLevel, CallbackInfo ci) {
         RehearsalClient.frame();

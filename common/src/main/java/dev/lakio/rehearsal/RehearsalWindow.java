@@ -70,6 +70,17 @@ public final class RehearsalWindow {
         }
     }
 
+    //? if >=26.3 {
+    /*// An SDL event that closes the game reached the window: logged with the window's state.
+    public static void closeEvent(long window, int type) {
+        String name = type == 256 ? "quit" : type == 257 ? "terminating" : "window close request";
+        long flags = SDLVideo.SDL_GetWindowFlags(window);
+        Rehearsal.LOG.warn("Rehearsal: SDL {} event ({}), the window {}minimized, {}with the input focus, flags 0x{}",
+                name, type, (flags & SDLVideo.SDL_WINDOW_MINIMIZED) != 0 ? "" : "not ",
+                (flags & SDLVideo.SDL_WINDOW_INPUT_FOCUS) != 0 ? "" : "not ", Long.toHexString(flags));
+    }
+    *///?}
+
     /** After a loader showed the window again (NeoForge 26.3's hand-off): the launch mode once more. */
     public static void afterHandoff(long window) {
         boolean focused = focused(window);
