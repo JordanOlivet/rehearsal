@@ -69,6 +69,12 @@ include('core')
 // its properties in versions/<version>.properties.
 def minecraftVersions = providers.gradleProperty('minecraft_versions').get().split(',')*.trim()
 def versionedProjects = ['common', 'fabric', 'neoforge']
+// Forge for the versions before NeoForge's own API (1.20.1): a branch only when such
+// a version is built. NeoForge has no 1.20.1 node.
+def forgeVersions = minecraftVersions.findAll { it == '1.20.1' }
+if (!forgeVersions.isEmpty()) {
+    versionedProjects += 'forge'
+}
 
 // Minecraft-facing code compiled against vanilla, then one thin project per loader,
 // each versioned by Stonecutter: a branch per project, a node per Minecraft version
@@ -80,7 +86,9 @@ stonecutter {
     centralScript = 'build.gradle'
     create(rootProject) { tree ->
         versionedProjects.each { String branch ->
-            tree.branch(branch) { it.versions(minecraftVersions as String[]) }
+            def versions = branch == 'neoforge' ? minecraftVersions.findAll { it != '1.20.1' }
+                    : branch == 'forge' ? forgeVersions : minecraftVersions
+            tree.branch(branch) { it.versions(versions as String[]) }
         }
         tree.vcsVersion = '1.21.1'
     }

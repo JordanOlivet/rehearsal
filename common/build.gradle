@@ -1,10 +1,17 @@
 plugins {
     id 'multiloader-common'
-    id 'net.neoforged.moddev'
 }
 
-neoForge {
-    neoFormVersion = neo_form_version
+// 1.20.1 has no NeoForm: the legacy plugin gives the game in Mojang's names from MCP.
+def legacy = project.hasProperty('mcp_version')
+apply plugin: legacy ? 'net.neoforged.moddev.legacyforge' : 'net.neoforged.moddev'
+
+(legacy ? legacyForge : neoForge).with {
+    if (legacy) {
+        mcpVersion = mcp_version
+    } else {
+        neoFormVersion = neo_form_version
+    }
     // Parameter names from Parchment while the game is obfuscated (before 26.1).
     if (project.hasProperty('parchment_version')) {
         parchment {

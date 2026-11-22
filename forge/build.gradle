@@ -1,0 +1,54 @@
+plugins {
+    id 'multiloader-loader'
+    id 'net.neoforged.moddev.legacyforge'
+}
+
+// Minecraft 1.20.1 on Forge 47 (NeoForge for 1.20.1 is its 47.1 fork and loads this jar):
+// the game in Mojang's names for the dev runs, the jar reobfuscated to SRG names with a
+// mixin refmap, as Forge 47 needs.
+legacyForge {
+    version = "${minecraft_version}-${forge_version}"
+    if (project.hasProperty('parchment_version')) {
+        parchment {
+            minecraftVersion = parchment_minecraft
+            mappingsVersion = parchment_version
+        }
+    }
+    runs {
+        configureEach {
+            ideName = "Forge ${it.name.capitalize()} (${project.path})"
+        }
+        client {
+            client()
+            gameDirectory = versionedRunDir('run')
+            systemProperty('rehearsal', 'true')
+        }
+    }
+    mods {
+        "${mod_id}" {
+            sourceSet sourceSets.main
+        }
+    }
+}
+
+mixin {
+    add sourceSets.main, "${mod_id}.refmap.json"
+    config "${mod_id}.mixins.json"
+}
+
+// Forge 47 reads the mixin configs from the manifest; the config names the refmap.
+jar {
+    manifest.attributes('MixinConfigs': "${mod_id}.mixins.json")
+}
+processResources {
+    inputs.property('refmap', "${mod_id}.refmap.json")
+    filesMatching('*.mixins.json') {
+        filter { String line ->
+            line.contains('"package"') ? "${line}\n  \"refmap\": \"${mod_id}.refmap.json\"," : line
+        }
+    }
+}
+
+dependencies {
+    annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
+}

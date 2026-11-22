@@ -10,6 +10,12 @@ java {
     withSourcesJar()
 }
 
+// Java 17 level: Minecraft 1.20.1 runs Java 17. The loader nodes compile these
+// sources with their own toolchain, so the later versions' jars keep theirs.
+tasks.named('compileJava', JavaCompile) {
+    options.release = 17
+}
+
 repositories {
     mavenCentral()
 }

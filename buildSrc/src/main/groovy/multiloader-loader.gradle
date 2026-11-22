@@ -49,8 +49,9 @@ tasks.named('sourcesJar', Jar) {
 // Every shippable jar built is also copied to output/ at the repository's root
 // (gitignored), so both loaders' jars sit side by side for the launch scripts.
 afterEvaluate {
-    def shipped = tasks.named(tasks.findByName('remapJar') ? 'remapJar' : 'jar',
-            org.gradle.api.tasks.bundling.AbstractArchiveTask)
+    // Fabric ships the remapped jar, Forge the reobfuscated one, NeoForge the plain one.
+    def shippedTask = tasks.findByName('reobfJar') ? 'reobfJar' : tasks.findByName('remapJar') ? 'remapJar' : 'jar'
+    def shipped = tasks.named(shippedTask, org.gradle.api.tasks.bundling.AbstractArchiveTask)
     def toOutput = tasks.register('copyJarToOutput') {
         group = 'rehearsal'
         description = 'Copies the shippable jar into output/ at the repository root.'

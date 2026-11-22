@@ -71,4 +71,16 @@ public abstract class WindowMixin {
     private void rehearsal$unfocusedWithoutEarlyWindow(CallbackInfo ci) {
         RehearsalWindow.beforeCreate();
     }
+
+    /** Forge 47 (Minecraft 1.20.1): the same hand-off, in Forge's own package. */
+    @Inject(method = "<init>",
+            at = @At(value = "INVOKE",
+                    target = "Lnet/minecraftforge/fml/loading/ImmediateWindowHandler;setupMinecraftWindow("
+                            + "Ljava/util/function/IntSupplier;Ljava/util/function/IntSupplier;"
+                            + "Ljava/util/function/Supplier;Ljava/util/function/LongSupplier;)J",
+                    remap = false),
+            require = 0)
+    private void rehearsal$unfocusedWithoutForgeEarlyWindow(CallbackInfo ci) {
+        RehearsalWindow.beforeCreate();
+    }
 }

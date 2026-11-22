@@ -1,6 +1,7 @@
 # Rehearsal
 
-A Minecraft client mod (1.21.1 and 1.21.11, NeoForge and Fabric) that lets scripts drive
+A Minecraft client mod (1.21.1 and 1.21.11, NeoForge and Fabric; 1.20.1 on Forge 47 and
+Fabric, built with `-Pminecraft_versions=1.21.1,1.20.1`) that lets scripts drive
 the game for automated tests: chat commands, teleports, screenshots, recorded
 flights, frame times, shader pack switches, worlds opened or created. It does
 nothing unless a test run turns it on, so its jar can sit in a pack.

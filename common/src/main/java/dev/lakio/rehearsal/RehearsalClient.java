@@ -16,7 +16,6 @@ import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.LevelSettings;
 import net.minecraft.world.level.WorldDataConfiguration;
 import net.minecraft.world.level.levelgen.WorldOptions;
-import net.minecraft.world.level.levelgen.presets.WorldPresets;
 import net.minecraft.world.phys.Vec3;
 
 import java.io.IOException;
@@ -237,115 +236,103 @@ public final class RehearsalClient {
             return true;
         }
         LocalPlayer player = mc.player;
-        switch (e.command()) {
-            case Command.Chat c -> {
-                player.connection.sendCommand(c.text());
-                reply(e, true, Map.of());
+        // instanceof chains, not a pattern switch: Minecraft 1.20.1 builds at Java 17.
+        Command command = e.command();
+        if (command instanceof Command.Chat c) {
+            player.connection.sendCommand(c.text());
+            reply(e, true, Map.of());
+        } else if (command instanceof Command.Teleport t) {
+            player.connection.sendCommand(t.asCommand());
+            reply(e, true, Map.of("sent", "/" + t.asCommand()));
+        } else if (command instanceof Command.Look l) {
+            player.setYRot(l.yaw());
+            player.setXRot(l.pitch());
+            player.yRotO = l.yaw();
+            player.xRotO = l.pitch();
+            player.setYHeadRot(l.yaw());
+            reply(e, true, Map.of());
+        } else if (command instanceof Command.Screenshot s) {
+            shot = null;
+            shotStarted = false;
+            hudHidden = false;
+            waitUntilTick = ticks;
+            if (!s.hud() && !guiHidden(mc)) {
+                hudWas = guiHidden(mc);
+                setGuiHidden(mc, true);
+                hudHidden = true;
+                waitUntilTick = ticks + HUD_HIDE_TICKS;
             }
-            case Command.Teleport t -> {
-                player.connection.sendCommand(t.asCommand());
-                reply(e, true, Map.of("sent", "/" + t.asCommand()));
+            return false;
+        } else if (command instanceof Command.State) {
+            reply(e, true, state(mc));
+        } else if (command instanceof Command.WaitStable w) {
+            settle = new SettleWatch(System.nanoTime(), w.holdSeconds(), w.timeoutSeconds());
+            return step(mc);
+        } else if (command instanceof Command.WaitTicks w) {
+            waitUntilTick = ticks + w.ticks();
+            return false;
+        } else if (command instanceof Command.WaitSeconds w) {
+            waitUntilNanos = System.nanoTime() + (long) (w.seconds() * 1e9);
+            return false;
+        } else if (command instanceof Command.Window w) {
+            RehearsalWindow.apply(mc.getWindow().getWindow(), switch (w.mode()) {
+                case MINIMIZE -> RehearsalWindow.Mode.MINIMIZED;
+                case BACKGROUND -> RehearsalWindow.Mode.BACKGROUND;
+                case RESTORE -> RehearsalWindow.Mode.NORMAL;
+            });
+            reply(e, true, Map.of());
+        } else if (command instanceof Command.Record r) {
+            String line = r.name() == null ? FlightRecorder.stop(mc)
+                    : FlightRecorder.start(mc, dir().resolve("flights"), r.name());
+            boolean ok = r.name() == null ? line.startsWith("Flight ") : line.startsWith("Recording");
+            reply(e, ok, Map.of("message", line));
+        } else if (command instanceof Command.Replay r) {
+            return startReplay(mc, r);
+        } else if (command instanceof Command.Measure m) {
+            frameMillis.clear();
+            lastFrameNanos = 0;
+            measureLeft = m.frames();
+            Rehearsal.LOG.info("Rehearsal: measuring {} frames as {}", m.frames(), m.name());
+            return false;
+        } else if (command instanceof Command.Shader s) {
+            String why = IrisControl.setShaderPack(s.pack());
+            if (why != null) {
+                reply(e, false, Map.of("error", why));
+                return true;
             }
-            case Command.Look l -> {
-                player.setYRot(l.yaw());
-                player.setXRot(l.pitch());
-                player.yRotO = l.yaw();
-                player.xRotO = l.pitch();
-                player.setYHeadRot(l.yaw());
-                reply(e, true, Map.of());
-            }
-            case Command.Screenshot s -> {
-                shot = null;
-                shotStarted = false;
-                hudHidden = false;
-                waitUntilTick = ticks;
-                if (!s.hud() && !guiHidden(mc)) {
-                    hudWas = guiHidden(mc);
-                    setGuiHidden(mc, true);
-                    hudHidden = true;
-                    waitUntilTick = ticks + HUD_HIDE_TICKS;
-                }
-                return false;
-            }
-            case Command.State ignored -> reply(e, true, state(mc));
-            case Command.WaitStable w -> {
-                settle = new SettleWatch(System.nanoTime(), w.holdSeconds(), w.timeoutSeconds());
-                return step(mc);
-            }
-            case Command.WaitTicks w -> {
-                waitUntilTick = ticks + w.ticks();
-                return false;
-            }
-            case Command.WaitSeconds w -> {
-                waitUntilNanos = System.nanoTime() + (long) (w.seconds() * 1e9);
-                return false;
-            }
-            case Command.Window w -> {
-                RehearsalWindow.apply(mc.getWindow().getWindow(), switch (w.mode()) {
-                    case MINIMIZE -> RehearsalWindow.Mode.MINIMIZED;
-                    case BACKGROUND -> RehearsalWindow.Mode.BACKGROUND;
-                    case RESTORE -> RehearsalWindow.Mode.NORMAL;
-                });
-                reply(e, true, Map.of());
-            }
-            case Command.Record r -> {
-                String line = r.name() == null ? FlightRecorder.stop(mc)
-                        : FlightRecorder.start(mc, dir().resolve("flights"), r.name());
-                boolean ok = r.name() == null ? line.startsWith("Flight ") : line.startsWith("Recording");
-                reply(e, ok, Map.of("message", line));
-            }
-            case Command.Replay r -> {
-                return startReplay(mc, r);
-            }
-            case Command.Measure m -> {
-                frameMillis.clear();
-                lastFrameNanos = 0;
-                measureLeft = m.frames();
-                Rehearsal.LOG.info("Rehearsal: measuring {} frames as {}", m.frames(), m.name());
-                return false;
-            }
-            case Command.Shader s -> {
-                String why = IrisControl.setShaderPack(s.pack());
-                if (why != null) {
-                    reply(e, false, Map.of("error", why));
-                    return true;
-                }
-                waitUntilTick = ticks + SHADER_TICKS;
-                return false;
-            }
-            case Command.World w -> {
-                worldAsked = false;
-                worldSince = ticks;
-                return step(mc);
-            }
-            case Command.Reload ignored -> {
-                Rehearsal.LOG.info("Rehearsal: reloading the resource packs");
-                mc.reloadResourcePacks();
-                reply(e, true, Map.of());
-            }
-            case Command.Extension x -> {
-                try {
-                    String message = extensions.run(x.words());
-                    if (message == null) {
-                        reply(e, false, Map.of("error", "unknown command '" + x.words().get(0)
-                                + "' (no extension takes it; extensions: " + Rehearsal.EXTENSIONS + ")"));
-                    } else {
-                        reply(e, true, Map.of("message", message));
-                    }
-                } catch (IllegalArgumentException | IllegalStateException ex) {
-                    reply(e, false, Map.of("error", String.valueOf(ex.getMessage())));
-                }
-            }
-            case Command.Quit ignored -> {
-                reply(e, true, Map.of());
-                if (scenario) {
-                    finish(mc, scenarioFailures == 0, scenarioFailures == 0 ? "all steps completed"
-                            : scenarioFailures + " steps failed (see outbox.jsonl)");
+            waitUntilTick = ticks + SHADER_TICKS;
+            return false;
+        } else if (command instanceof Command.World) {
+            worldAsked = false;
+            worldSince = ticks;
+            return step(mc);
+        } else if (command instanceof Command.Reload) {
+            Rehearsal.LOG.info("Rehearsal: reloading the resource packs");
+            mc.reloadResourcePacks();
+            reply(e, true, Map.of());
+        } else if (command instanceof Command.Extension x) {
+            try {
+                String message = extensions.run(x.words());
+                if (message == null) {
+                    reply(e, false, Map.of("error", "unknown command '" + x.words().get(0)
+                            + "' (no extension takes it; extensions: " + Rehearsal.EXTENSIONS + ")"));
                 } else {
-                    Rehearsal.LOG.info("Rehearsal: closing the game");
-                    mc.stop();
+                    reply(e, true, Map.of("message", message));
                 }
+            } catch (IllegalArgumentException | IllegalStateException ex) {
+                reply(e, false, Map.of("error", String.valueOf(ex.getMessage())));
             }
+        } else if (command instanceof Command.Quit) {
+            reply(e, true, Map.of());
+            if (scenario) {
+                finish(mc, scenarioFailures == 0, scenarioFailures == 0 ? "all steps completed"
+                        : scenarioFailures + " steps failed (see outbox.jsonl)");
+            } else {
+                Rehearsal.LOG.info("Rehearsal: closing the game");
+                mc.stop();
+            }
+        } else {
+            throw new IllegalStateException("no start for " + e.text());
         }
         return true;
     }
@@ -353,78 +340,72 @@ public final class RehearsalClient {
     /** Advances {@link #current}; true once it is done. */
     private boolean step(Minecraft mc) {
         Inbox.Entry e = current;
-        switch (e.command()) {
-            case Command.Screenshot s -> {
-                if (ticks < waitUntilTick) {
-                    return false;
-                }
-                if (!shotStarted) {
-                    shotStarted = true;
-                    captureShot(mc, s.name(), result -> shot = result);
-                }
-                if (shot == null) {
-                    return false; // the frame's read back is on its way (1.21.5 on)
-                }
-                if (hudHidden) {
-                    setGuiHidden(mc, hudWas);
-                    hudHidden = false;
-                }
-                if (shot.containsKey("error")) {
-                    reply(current, false, shot);
-                } else {
-                    reply(current, true, shot);
-                }
+        // instanceof chains, not a pattern switch: Minecraft 1.20.1 builds at Java 17.
+        Command command = e.command();
+        if (command instanceof Command.Screenshot s) {
+            if (ticks < waitUntilTick) {
+                return false;
             }
-            case Command.WaitStable ignored -> {
-                if (mc.player == null) {
-                    return false;
-                }
-                long now = System.nanoTime();
-                boolean chunks = mc.levelRenderer.hasRenderedAllSections();
-                boolean quiet = chunks && extensions.quiet();
-                SettleWatch.Outcome outcome = settle.check(quiet, now);
-                if (outcome == SettleWatch.Outcome.WAITING) {
-                    return false;
-                }
-                Map<String, Object> fields = new LinkedHashMap<>();
-                fields.put("outcome", outcome == SettleWatch.Outcome.SETTLED ? "settled" : "timed out");
-                fields.put("seconds", Math.round(settle.elapsedSeconds(now) * 10) / 10.0);
-                fields.put("chunksBuilt", chunks);
-                fields.putAll(extensions.state());
-                reply(e, outcome == SettleWatch.Outcome.SETTLED, fields);
-                settle = null;
+            if (!shotStarted) {
+                shotStarted = true;
+                captureShot(mc, s.name(), result -> shot = result);
             }
-            case Command.WaitTicks ignored -> {
-                if (ticks < waitUntilTick) {
-                    return false;
-                }
-                reply(e, true, Map.of());
+            if (shot == null) {
+                return false; // the frame's read back is on its way (1.21.5 on)
             }
-            case Command.WaitSeconds ignored -> {
-                if (System.nanoTime() < waitUntilNanos) {
-                    return false;
-                }
-                reply(e, true, Map.of());
+            if (hudHidden) {
+                setGuiHidden(mc, hudWas);
+                hudHidden = false;
             }
-            case Command.Replay r -> {
-                return stepReplay(mc, r);
+            if (shot.containsKey("error")) {
+                reply(current, false, shot);
+            } else {
+                reply(current, true, shot);
             }
-            case Command.Measure m -> {
-                if (measureLeft > 0) {
-                    return false;
-                }
-                endMeasure(m);
+        } else if (command instanceof Command.WaitStable) {
+            if (mc.player == null) {
+                return false;
             }
-            case Command.Shader s -> {
-                if (ticks < waitUntilTick) {
-                    return false;
-                }
-                reply(e, true, Map.of("pack", IrisControl.currentPackName().orElse("none")));
+            long now = System.nanoTime();
+            boolean chunks = McCompat.allSectionsBuilt(mc);
+            boolean quiet = chunks && extensions.quiet();
+            SettleWatch.Outcome outcome = settle.check(quiet, now);
+            if (outcome == SettleWatch.Outcome.WAITING) {
+                return false;
             }
-            case Command.World w -> {
-                return stepWorld(mc, w);
+            Map<String, Object> fields = new LinkedHashMap<>();
+            fields.put("outcome", outcome == SettleWatch.Outcome.SETTLED ? "settled" : "timed out");
+            fields.put("seconds", Math.round(settle.elapsedSeconds(now) * 10) / 10.0);
+            fields.put("chunksBuilt", chunks);
+            fields.putAll(extensions.state());
+            reply(e, outcome == SettleWatch.Outcome.SETTLED, fields);
+            settle = null;
+        } else if (command instanceof Command.WaitTicks) {
+            if (ticks < waitUntilTick) {
+                return false;
             }
-            default -> throw new IllegalStateException("not a waiting command: " + e.text());
+            reply(e, true, Map.of());
+        } else if (command instanceof Command.WaitSeconds) {
+            if (System.nanoTime() < waitUntilNanos) {
+                return false;
+            }
+            reply(e, true, Map.of());
+        } else if (command instanceof Command.Replay r) {
+            return stepReplay(mc, r);
+        } else if (command instanceof Command.Measure m) {
+            if (measureLeft > 0) {
+                return false;
+            }
+            endMeasure(m);
+        } else if (command instanceof Command.Shader) {
+            if (ticks < waitUntilTick) {
+                return false;
+            }
+            reply(e, true, Map.of("pack", IrisControl.currentPackName().orElse("none")));
+        } else if (command instanceof Command.World w) {
+            return stepWorld(mc, w);
+        } else {
+            throw new IllegalStateException("not a waiting command: " + e.text());
         }
         return true;
     }
@@ -450,7 +431,7 @@ public final class RehearsalClient {
         boolean exists = Files.isDirectory(mc.getLevelSource().getBaseDir().resolve(w.name()));
         if (exists) {
             Rehearsal.LOG.info("Rehearsal: opening the world {}", w.name());
-            mc.createWorldOpenFlows().openWorld(w.name(), () -> {
+            McCompat.openWorld(mc, w.name(), () -> {
                 Rehearsal.LOG.warn("Rehearsal: the world {} did not open", w.name());
                 worldSince = -WORLD_TIMEOUT_TICKS; // the next step reports it
             });
@@ -469,8 +450,7 @@ public final class RehearsalClient {
                     new GameRules(), WorldDataConfiguration.DEFAULT);
                     //?}
             //?}
-            mc.createWorldOpenFlows().createFreshLevel(w.name(), settings, new WorldOptions(w.seed(), true, false),
-                    WorldPresets::createNormalWorldDimensions, mc.screen);
+            McCompat.createWorld(mc, w.name(), settings, new WorldOptions(w.seed(), true, false));
         } else {
             reply(current, false, Map.of("error", "no world " + w.name() + " (world " + w.name()
                     + " create <seed> makes it)"));
@@ -664,7 +644,7 @@ public final class RehearsalClient {
             fields.put("z", Math.round(p.getZ() * 100) / 100.0);
             fields.put("yaw", Math.round(p.getYRot() * 10) / 10.0);
             fields.put("pitch", Math.round(p.getXRot() * 10) / 10.0);
-            fields.put("chunksBuilt", mc.levelRenderer.hasRenderedAllSections());
+            fields.put("chunksBuilt", McCompat.allSectionsBuilt(mc));
         }
         // The title: class names are obfuscated in a production Fabric game.
         fields.put("screen", mc.screen == null ? "none" : mc.screen.getTitle().getString());
