@@ -115,8 +115,11 @@ public final class RehearsalClient {
     /** End of every rendered frame. */
     public static void frame() {
         RehearsalClient r = instance;
-        if (r != null && r.measureLeft > 0) {
-            r.onFrame();
+        if (r != null) {
+            GuiDriver.keep(Minecraft.getInstance());
+            if (r.measureLeft > 0) {
+                r.onFrame();
+            }
         }
     }
 
@@ -193,6 +196,7 @@ public final class RehearsalClient {
             mc.mouseHandler.releaseMouse();
         }
         FlightRecorder.tick(mc);
+        GuiDriver.tick(mc);
         if (scenario && ticks > scenarioDeadlineTick) {
             finish(mc, false, "timed out after " + Rehearsal.SCENARIO_TIMEOUT_MINUTES + " min");
             return;
@@ -310,6 +314,20 @@ public final class RehearsalClient {
             Rehearsal.LOG.info("Rehearsal: reloading the resource packs");
             mc.reloadResourcePacks();
             reply(e, true, Map.of());
+        } else if (command instanceof Command.WaitScreen w) {
+            waitUntilNanos = System.nanoTime() + (long) (w.timeoutSeconds() * 1e9);
+            return step(mc);
+        } else if (command instanceof Command.Use || command instanceof Command.Hold
+                || command instanceof Command.Hotbar || command instanceof Command.ScreenInfo
+                || command instanceof Command.Close || command instanceof Command.Slot
+                || command instanceof Command.Cursor || command instanceof Command.Click
+                || command instanceof Command.Scroll || command instanceof Command.Key
+                || command instanceof Command.Type) {
+            try {
+                reply(e, true, gui(mc, command));
+            } catch (IllegalArgumentException | IllegalStateException ex) {
+                reply(e, false, Map.of("error", String.valueOf(ex.getMessage())));
+            }
         } else if (command instanceof Command.Extension x) {
             try {
                 String message = extensions.run(x.words());
@@ -404,10 +422,50 @@ public final class RehearsalClient {
             reply(e, true, Map.of("pack", IrisControl.currentPackName().orElse("none")));
         } else if (command instanceof Command.World w) {
             return stepWorld(mc, w);
+        } else if (command instanceof Command.WaitScreen w) {
+            try {
+                if (GuiDriver.screenOpen(mc)) {
+                    reply(e, true, GuiDriver.screen(mc));
+                } else if (System.nanoTime() < waitUntilNanos) {
+                    return false;
+                } else {
+                    reply(e, false, Map.of("error", "no screen opened in " + w.timeoutSeconds() + " s"));
+                }
+            } catch (IllegalStateException ex) {
+                reply(e, false, Map.of("error", String.valueOf(ex.getMessage())));
+            }
         } else {
             throw new IllegalStateException("not a waiting command: " + e.text());
         }
         return true;
+    }
+
+    /** The screen and input commands (GuiDriver); a wrong use or a missing screen is its exception's message. */
+    private static Map<String, Object> gui(Minecraft mc, Command command) {
+        if (command instanceof Command.Use c) {
+            return GuiDriver.use(mc, c);
+        } else if (command instanceof Command.Hold c) {
+            return GuiDriver.hold(mc, c);
+        } else if (command instanceof Command.Hotbar c) {
+            return GuiDriver.hotbar(mc, c);
+        } else if (command instanceof Command.ScreenInfo) {
+            return GuiDriver.screen(mc);
+        } else if (command instanceof Command.Close) {
+            return GuiDriver.close(mc);
+        } else if (command instanceof Command.Slot c) {
+            return GuiDriver.slot(mc, c);
+        } else if (command instanceof Command.Cursor c) {
+            return GuiDriver.cursor(mc, c);
+        } else if (command instanceof Command.Click c) {
+            return GuiDriver.click(mc, c);
+        } else if (command instanceof Command.Scroll c) {
+            return GuiDriver.scroll(mc, c);
+        } else if (command instanceof Command.Key c) {
+            return GuiDriver.key(mc, c);
+        } else if (command instanceof Command.Type c) {
+            return GuiDriver.type(mc, c);
+        }
+        throw new IllegalStateException("not a screen command: " + command);
     }
 
     /** Opens or creates the world from the title screen, then waits for the player in it. */

@@ -24,6 +24,20 @@ import java.util.Locale;
  * shader &lt;pack&gt; | shader off    switches Iris's shader pack in place (a pack file name in shaderpacks/)
  * world &lt;name&gt; [create &lt;seed&gt;]  opens that single player world, or creates it with the seed when missing
  * reload                         reloads the resource packs, as F3+T
+ * use &lt;x&gt; &lt;y&gt; &lt;z&gt; [&lt;face&gt;]      right-clicks that block with the main hand (the face turned to the player by default)
+ * hold &lt;key&gt; | release &lt;key&gt;|all  keeps a control down: sneak, sprint, jump, use, attack, forward, back, left, right
+ * hotbar &lt;1-9&gt;                   selects that hotbar slot
+ * screen                         the open screen: title, class, and a container's menu, frame and items
+ * wait screen [timeout]          until a screen is open (default 10 s), then as "screen"
+ * close                          closes the open screen
+ * slot &lt;n&gt; [left|right|shift|middle|drop]   clicks slot n of the open container (left by default)
+ * cursor &lt;x&gt; &lt;y&gt; | cursor in &lt;x&gt; &lt;y&gt; | cursor slot &lt;n&gt; | cursor off
+ *                                puts a virtual mouse cursor at GUI pixels of the screen, of the open
+ *                                container's frame, or on a slot; "off" gives the real mouse back
+ * click [left|right|middle]      a mouse click at the virtual cursor, through the game's own input path
+ * scroll &lt;amount&gt;                the mouse wheel at the virtual cursor (positive is up)
+ * key &lt;name&gt; [shift] [ctrl] [alt]  a key press and release through the game's own input path (e, escape, f3, ...)
+ * type &lt;text&gt;                    types that text into the focused widget
  * quit                           closes the game as its window's close button does
  * &lt;other words&gt;                 a verb of an extension (the mod under test), see the README
  * </pre>
@@ -96,6 +110,60 @@ public sealed interface Command {
     record World(String name, boolean create, long seed) implements Command {
     }
 
+    /** The controls {@code hold} and {@code release} take. */
+    List<String> HOLD_KEYS = List.of("sneak", "sprint", "jump", "use", "attack", "forward", "back", "left", "right");
+    /** The block faces {@code use} takes. */
+    List<String> FACES = List.of("down", "up", "north", "south", "west", "east");
+    /** Seconds {@code wait screen} waits when not given. */
+    double DEFAULT_SCREEN_TIMEOUT = 10;
+
+    /** {@code face} null: the face turned to the player. */
+    record Use(int x, int y, int z, String face) implements Command {
+    }
+
+    /** {@code key} null (with {@code down} false): every held control is released. */
+    record Hold(String key, boolean down) implements Command {
+    }
+
+    /** {@code slot} from 0 to 8. */
+    record Hotbar(int slot) implements Command {
+    }
+
+    record ScreenInfo() implements Command {
+    }
+
+    record WaitScreen(double timeoutSeconds) implements Command {
+    }
+
+    record Close() implements Command {
+    }
+
+    enum SlotClick { LEFT, RIGHT, SHIFT, MIDDLE, DROP }
+
+    record Slot(int index, SlotClick click) implements Command {
+    }
+
+    /** Where a virtual cursor goes: screen pixels, pixels of the open container's frame, a slot, or off. */
+    enum CursorTarget { SCREEN, FRAME, SLOT, OFF }
+
+    /** {@code x} and {@code y} in GUI pixels for SCREEN and FRAME; {@code x} the slot index for SLOT. */
+    record Cursor(CursorTarget target, double x, double y) implements Command {
+    }
+
+    /** {@code button}: 0 left, 1 right, 2 middle. */
+    record Click(int button) implements Command {
+    }
+
+    record Scroll(double amount) implements Command {
+    }
+
+    /** {@code name} as the game names keys, without its {@code key.keyboard.} prefix. */
+    record Key(String name, boolean shift, boolean ctrl, boolean alt) implements Command {
+    }
+
+    record Type(String text) implements Command {
+    }
+
     /** A verb Rehearsal does not know: offered to the extensions, words as written. */
     record Extension(List<String> words) implements Command {
 
@@ -107,7 +175,8 @@ public sealed interface Command {
     /** Whether the command needs a player in a world; the others run from any screen. */
     default boolean needsPlayer() {
         return this instanceof Chat || this instanceof Teleport || this instanceof Look
-                || this instanceof WaitStable || this instanceof Record r && r.name() != null || this instanceof Replay;
+                || this instanceof WaitStable || this instanceof Record r && r.name() != null || this instanceof Replay
+                || this instanceof Use || this instanceof Hold || this instanceof Hotbar || this instanceof Slot;
     }
 
     /**
@@ -221,8 +290,136 @@ public sealed interface Command {
                 expectWords(w, 1, "quit takes no argument");
                 yield new Quit();
             }
+            case "use" -> {
+                String usage = "use takes <x> <y> <z> [down|up|north|south|west|east]";
+                if (w.length != 4 && w.length != 5) {
+                    throw new IllegalArgumentException(usage);
+                }
+                String face = w.length == 5 ? w[4].toLowerCase(Locale.ROOT) : null;
+                if (face != null && !FACES.contains(face)) {
+                    throw new IllegalArgumentException(usage);
+                }
+                yield new Use(whole(w[1], "x"), whole(w[2], "y"), whole(w[3], "z"), face);
+            }
+            case "hold", "release" -> {
+                boolean down = verb.equals("hold");
+                String usage = verb + " takes " + String.join(", ", HOLD_KEYS) + (down ? "" : " or all");
+                expectWords(w, 2, usage);
+                String key = w[1].toLowerCase(Locale.ROOT);
+                if (!down && key.equals("all")) {
+                    yield new Hold(null, false);
+                }
+                if (!HOLD_KEYS.contains(key)) {
+                    throw new IllegalArgumentException(usage);
+                }
+                yield new Hold(key, down);
+            }
+            case "hotbar" -> {
+                expectWords(w, 2, "hotbar takes a slot from 1 to 9");
+                int slot = whole(w[1], "hotbar slot");
+                if (slot < 1 || slot > 9) {
+                    throw new IllegalArgumentException("hotbar takes a slot from 1 to 9");
+                }
+                yield new Hotbar(slot - 1);
+            }
+            case "screen" -> {
+                expectWords(w, 1, "screen takes no argument");
+                yield new ScreenInfo();
+            }
+            case "close" -> {
+                expectWords(w, 1, "close takes no argument");
+                yield new Close();
+            }
+            case "slot" -> {
+                String usage = "slot takes <index> [left|right|shift|middle|drop]";
+                if (w.length != 2 && w.length != 3) {
+                    throw new IllegalArgumentException(usage);
+                }
+                int index = whole(w[1], "slot index");
+                if (index < 0) {
+                    throw new IllegalArgumentException(usage);
+                }
+                try {
+                    yield new Slot(index, w.length == 3 ? SlotClick.valueOf(w[2].toUpperCase(Locale.ROOT)) : SlotClick.LEFT);
+                } catch (IllegalArgumentException e) {
+                    throw new IllegalArgumentException(usage);
+                }
+            }
+            case "cursor" -> parseCursor(w);
+            case "click" -> {
+                String usage = "click takes [left|right|middle]";
+                if (w.length > 2) {
+                    throw new IllegalArgumentException(usage);
+                }
+                yield new Click(w.length == 1 ? 0 : switch (w[1].toLowerCase(Locale.ROOT)) {
+                    case "left" -> 0;
+                    case "right" -> 1;
+                    case "middle" -> 2;
+                    default -> throw new IllegalArgumentException(usage);
+                });
+            }
+            case "scroll" -> {
+                expectWords(w, 2, "scroll takes <amount> (positive is up)");
+                yield new Scroll(number(w[1]));
+            }
+            case "key" -> {
+                String usage = "key takes <name> [shift] [ctrl] [alt] (the game's key names: e, escape, f3, left.shift, ...)";
+                if (w.length < 2 || !w[1].matches("[A-Za-z0-9._]+")) {
+                    throw new IllegalArgumentException(usage);
+                }
+                boolean shift = false;
+                boolean ctrl = false;
+                boolean alt = false;
+                for (int i = 2; i < w.length; i++) {
+                    switch (w[i].toLowerCase(Locale.ROOT)) {
+                        case "shift" -> shift = true;
+                        case "ctrl" -> ctrl = true;
+                        case "alt" -> alt = true;
+                        default -> throw new IllegalArgumentException(usage);
+                    }
+                }
+                yield new Key(w[1].toLowerCase(Locale.ROOT), shift, ctrl, alt);
+            }
+            case "type" -> {
+                // The text may hold spaces: the rest of the line, as written.
+                String text = trimmed.substring(w[0].length()).strip();
+                if (text.isEmpty()) {
+                    throw new IllegalArgumentException("type takes the text to type");
+                }
+                yield new Type(text);
+            }
             default -> new Extension(Arrays.asList(w));
         };
+    }
+
+    private static Command parseCursor(String[] w) {
+        String usage = "cursor takes <x> <y>, in <x> <y>, slot <index> or off";
+        if (w.length == 2 && w[1].equalsIgnoreCase("off")) {
+            return new Cursor(CursorTarget.OFF, 0, 0);
+        }
+        if (w.length == 3 && w[1].equalsIgnoreCase("slot")) {
+            int index = whole(w[2], "slot index");
+            if (index < 0) {
+                throw new IllegalArgumentException(usage);
+            }
+            return new Cursor(CursorTarget.SLOT, index, 0);
+        }
+        if (w.length == 4 && w[1].equalsIgnoreCase("in")) {
+            return new Cursor(CursorTarget.FRAME, number(w[2]), number(w[3]));
+        }
+        if (w.length == 3) {
+            return new Cursor(CursorTarget.SCREEN, number(w[1]), number(w[2]));
+        }
+        throw new IllegalArgumentException(usage);
+    }
+
+    /** A whole number, as block coordinates and slot indices are. */
+    private static int whole(String word, String what) {
+        double d = number(word);
+        if (d != Math.rint(d) || Math.abs(d) > 30_000_000) {
+            throw new IllegalArgumentException(what + " is a whole number: '" + word + "'");
+        }
+        return (int) d;
     }
 
     private static Command parseReplay(String[] w) {
@@ -284,7 +481,13 @@ public sealed interface Command {
                 expectWords(w, 3, "wait seconds takes <s>");
                 return new WaitSeconds(positive(w[2]));
             }
-            default -> throw new IllegalArgumentException("wait takes stable, ticks <n> or seconds <s>");
+            case "screen" -> {
+                if (w.length > 3) {
+                    throw new IllegalArgumentException("wait screen takes [timeout seconds]");
+                }
+                return new WaitScreen(w.length > 2 ? positive(w[2]) : DEFAULT_SCREEN_TIMEOUT);
+            }
+            default -> throw new IllegalArgumentException("wait takes stable, screen, ticks <n> or seconds <s>");
         }
     }
 

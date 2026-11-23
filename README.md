@@ -55,6 +55,37 @@ reload                         reloads the resource packs, as F3+T
 quit                           closes the game
 ```
 
+Screens and input (Minecraft 1.20.1 and 1.21.1 for now; a failed reply on the
+later versions):
+
+```
+use <x> <y> <z> [<face>]         right-clicks that block with the main hand (within 5 blocks)
+hold <key> | release <key>|all   keeps a control down: sneak, sprint, jump, use, attack, forward, back, left, right
+hotbar <1-9>                     selects that hotbar slot
+screen                           the open screen: title, class, and a container's menu, frame and items
+wait screen [timeout]            until a screen is open (default 10 s), then as "screen"
+close                            closes the open screen
+slot <n> [left|right|shift|middle|drop]   clicks slot n of the open container
+cursor <x> <y> | cursor in <x> <y> | cursor slot <n> | cursor off
+click [left|right|middle]        a mouse click at the virtual cursor
+scroll <amount>                  the mouse wheel at the virtual cursor (positive is up)
+key <name> [shift] [ctrl] [alt]  a key press and release (e, escape, enter, f3, left.shift, ...)
+type <text>                      types that text into the focused widget
+```
+
+`cursor` places a virtual mouse cursor, in GUI pixels of the whole screen, of
+the open container's frame (`in`), or on a slot; it stays there, so the next
+frames draw the hover and its tooltip, until `cursor off` gives the real mouse
+back. `click`, `scroll`, `key` and `type` enter the game where the window's
+own callbacks do: the loader's screen events fire and the mods listening to
+them answer (a recipe viewer's keys work). The real mouse and keyboard are
+left alone and the window needs no focus. `slot` sends what a click on the
+slot sends, without the mouse. `click` and `scroll` need an open screen: in
+the world a press would take the user's mouse, so the world is driven by
+`use`, `hold` and `hotbar`. A key's modifiers go with its event; code that
+asks the keyboard itself (`Screen.hasShiftDown()`) does not see them, which is
+why `slot <n> shift` exists.
+
 Any other verb goes to the extensions; none taking it is a failed reply.
 
 ## JSON scenarios

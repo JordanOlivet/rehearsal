@@ -6,7 +6,10 @@
   "client": [
     "BackupConfirmScreenAccessor",
     "ConfirmScreenAccessor",
+    "ContainerScreenAccess",
+    "KeyboardHandlerAccess",
     "MinecraftMixin",
+    "MouseHandlerAccess",
     "WindowMixin"
   ],
   "injectors": {

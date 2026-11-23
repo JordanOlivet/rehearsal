@@ -116,4 +116,64 @@ class CommandTest {
         assertFalse(Command.parse("quit").needsPlayer());
     }
 
+    @Test
+    void blocksAndControls() {
+        assertEquals(new Command.Use(8, 200, -2, null), Command.parse("use 8 200 -2"));
+        assertEquals(new Command.Use(8, 200, 2, "north"), Command.parse("use 8 200 2 NORTH"));
+        assertTrue(Command.parse("use 8 200 2").needsPlayer());
+        assertThrows(IllegalArgumentException.class, () -> Command.parse("use 8 200"));
+        assertThrows(IllegalArgumentException.class, () -> Command.parse("use 8.5 200 2"));
+        assertThrows(IllegalArgumentException.class, () -> Command.parse("use 8 200 2 front"));
+        assertEquals(new Command.Hold("sneak", true), Command.parse("hold sneak"));
+        assertEquals(new Command.Hold("sneak", false), Command.parse("release Sneak"));
+        assertEquals(new Command.Hold(null, false), Command.parse("release all"));
+        assertThrows(IllegalArgumentException.class, () -> Command.parse("hold all"));
+        assertThrows(IllegalArgumentException.class, () -> Command.parse("hold crouch"));
+        assertEquals(new Command.Hotbar(0), Command.parse("hotbar 1"));
+        assertEquals(new Command.Hotbar(8), Command.parse("hotbar 9"));
+        assertThrows(IllegalArgumentException.class, () -> Command.parse("hotbar 0"));
+        assertThrows(IllegalArgumentException.class, () -> Command.parse("hotbar 10"));
+    }
+
+    @Test
+    void screensAndSlots() {
+        assertEquals(new Command.ScreenInfo(), Command.parse("screen"));
+        assertThrows(IllegalArgumentException.class, () -> Command.parse("screen now"));
+        assertEquals(new Command.WaitScreen(Command.DEFAULT_SCREEN_TIMEOUT), Command.parse("wait screen"));
+        assertEquals(new Command.WaitScreen(3), Command.parse("wait screen 3"));
+        assertFalse(Command.parse("wait screen").needsPlayer());
+        assertEquals(new Command.Close(), Command.parse("close"));
+        assertEquals(new Command.Slot(3, Command.SlotClick.LEFT), Command.parse("slot 3"));
+        assertEquals(new Command.Slot(3, Command.SlotClick.SHIFT), Command.parse("slot 3 shift"));
+        assertTrue(Command.parse("slot 3").needsPlayer());
+        assertThrows(IllegalArgumentException.class, () -> Command.parse("slot -1"));
+        assertThrows(IllegalArgumentException.class, () -> Command.parse("slot 3 double"));
+        assertThrows(IllegalArgumentException.class, () -> Command.parse("slot"));
+    }
+
+    @Test
+    void cursorMouseAndKeys() {
+        assertEquals(new Command.Cursor(Command.CursorTarget.SCREEN, 120, 40.5), Command.parse("cursor 120 40.5"));
+        assertEquals(new Command.Cursor(Command.CursorTarget.FRAME, -12, 6), Command.parse("cursor in -12 6"));
+        assertEquals(new Command.Cursor(Command.CursorTarget.SLOT, 4, 0), Command.parse("cursor slot 4"));
+        assertEquals(new Command.Cursor(Command.CursorTarget.OFF, 0, 0), Command.parse("cursor off"));
+        assertThrows(IllegalArgumentException.class, () -> Command.parse("cursor"));
+        assertThrows(IllegalArgumentException.class, () -> Command.parse("cursor slot x"));
+        assertThrows(IllegalArgumentException.class, () -> Command.parse("cursor in 1"));
+        assertFalse(Command.parse("cursor 1 2").needsPlayer());
+        assertEquals(new Command.Click(0), Command.parse("click"));
+        assertEquals(new Command.Click(1), Command.parse("click right"));
+        assertThrows(IllegalArgumentException.class, () -> Command.parse("click twice"));
+        assertEquals(new Command.Scroll(-2), Command.parse("scroll -2"));
+        assertThrows(IllegalArgumentException.class, () -> Command.parse("scroll"));
+        assertEquals(new Command.Key("e", false, false, false), Command.parse("key E"));
+        assertEquals(new Command.Key("f3", true, true, false), Command.parse("key f3 ctrl shift"));
+        assertEquals(new Command.Key("left.shift", false, false, false), Command.parse("key left.shift"));
+        assertThrows(IllegalArgumentException.class, () -> Command.parse("key"));
+        assertThrows(IllegalArgumentException.class, () -> Command.parse("key e twice"));
+        assertThrows(IllegalArgumentException.class, () -> Command.parse("key ../x"));
+        assertEquals(new Command.Type("thermal reactor"), Command.parse("type thermal reactor"));
+        assertThrows(IllegalArgumentException.class, () -> Command.parse("type"));
+    }
+
 }
