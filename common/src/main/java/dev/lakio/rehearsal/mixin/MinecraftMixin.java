@@ -46,7 +46,7 @@ public abstract class MinecraftMixin {
         }
     }
     *///?}
-    //? if <26.1 {
+    //? if >=1.20.2 && <26.1 {
     @Inject(method = "<init>",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;setWindowActive(Z)V",
                     shift = At.Shift.AFTER))
@@ -58,6 +58,20 @@ public abstract class MinecraftMixin {
         }
     }
     //?}
+    //? if <1.20.2 {
+    /*// Forge 47's Mixin (0.8.5) takes an @Inject into a constructor at RETURN only: the call is
+    // redirected instead, which it accepts there (Fabric's Mixin takes both).
+    @org.spongepowered.asm.mixin.injection.Redirect(method = "<init>",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;setWindowActive(Z)V"))
+    private void rehearsal$window(Minecraft self, boolean active) {
+        if (RehearsalWindow.LAUNCH != RehearsalWindow.Mode.NORMAL) {
+            self.setWindowActive(false);
+            RehearsalWindow.afterCreate(self.getWindow().getWindow());
+        } else {
+            self.setWindowActive(active);
+        }
+    }
+    *///?}
 
     /** Who stopped the game: a run that ends without its quit command says so. */
     @Inject(method = "stop", at = @At("HEAD"), require = 0)

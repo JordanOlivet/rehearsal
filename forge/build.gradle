@@ -34,11 +34,12 @@ legacyForge {
 mixin {
     add sourceSets.main, "${mod_id}.refmap.json"
     config "${mod_id}.mixins.json"
+    config "${mod_id}.forge.mixins.json"
 }
 
 // Forge 47 reads the mixin configs from the manifest; the config names the refmap.
 jar {
-    manifest.attributes('MixinConfigs': "${mod_id}.mixins.json")
+    manifest.attributes('MixinConfigs': "${mod_id}.mixins.json,${mod_id}.forge.mixins.json")
 }
 processResources {
     inputs.property('refmap', "${mod_id}.refmap.json")
