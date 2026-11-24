@@ -59,17 +59,19 @@ public abstract class MinecraftMixin {
     }
     //?}
     //? if <1.20.2 {
-    /*// Forge 47's Mixin (0.8.5) takes an @Inject into a constructor at RETURN only: the call is
-    // redirected instead, which it accepts there (Fabric's Mixin takes both).
-    @org.spongepowered.asm.mixin.injection.Redirect(method = "<init>",
+    /*// Forge 47's Mixin (0.8.5) takes an @Inject into a constructor at RETURN only: the call's
+    // argument is changed instead, which it accepts there. Not a @Redirect: in the Fabric jar its
+    // `at` is written as a list, which Mixin reads and the MixinExtras 0.5.4 of some packs fails
+    // on (a ClassCastException while the game class is transformed).
+    @org.spongepowered.asm.mixin.injection.ModifyArg(method = "<init>",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;setWindowActive(Z)V"))
-    private void rehearsal$window(Minecraft self, boolean active) {
+    private boolean rehearsal$window(boolean active) {
         if (RehearsalWindow.LAUNCH != RehearsalWindow.Mode.NORMAL) {
-            self.setWindowActive(false);
+            Minecraft self = (Minecraft) (Object) this;
             RehearsalWindow.afterCreate(self.getWindow().getWindow());
-        } else {
-            self.setWindowActive(active);
+            return false;
         }
+        return active;
     }
     *///?}
 
