@@ -100,11 +100,15 @@ def main() -> int:
     instance = Path(args.instance or local_property('rehearsal.neoforgePack.dir') or '')
     if not (instance / 'mods').is_dir():
         sys.exit('--instance, or rehearsal.neoforgePack.dir in local.properties, must name the instance folder')
-    jars = sorted(glob.glob(str(REPO / 'output' / 'rehearsal-neoforge-*.jar')), key=os.path.getmtime)
-    if not jars:
-        sys.exit('no Rehearsal jar in output/: gradlew build first')
-    loader = json.loads((instance / 'minecraftinstance.json').read_text(encoding='utf-8'))['baseModLoader']['name']
+    manifest = json.loads((instance / 'minecraftinstance.json').read_text(encoding='utf-8'))
+    loader = manifest['baseModLoader']['name']
     neoforge = loader.split('-', 1)[1]  # neoforge-21.1.248 -> 21.1.248
+    # Rehearsal's jar for the instance's Minecraft version: output/ holds one per version,
+    # and the newest by date is whichever version the last build ended with.
+    game = manifest['baseModLoader'].get('minecraftVersion') or manifest['gameVersion']
+    jars = sorted(glob.glob(str(REPO / 'output' / f'rehearsal-neoforge-{game}-*.jar')), key=os.path.getmtime)
+    if not jars:
+        sys.exit(f'no rehearsal-neoforge-{game}-*.jar in output/: gradlew build first')
     stamp = datetime.datetime.now().strftime('%Y%m%d_%H%M%S')
     out = Path(args.out) if args.out else REPO / 'runs' / f'{stamp}_{args.label}'
     out.mkdir(parents=True, exist_ok=True)

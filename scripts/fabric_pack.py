@@ -60,10 +60,12 @@ def java21():
     return java
 
 
-def rehearsal_jar():
-    jars = glob.glob(os.path.join(REPO, 'output', 'rehearsal-fabric-*.jar'))
+def rehearsal_jar(game):
+    """Rehearsal's jar for the instance's Minecraft version: output/ holds one per version,
+    and the newest by date is whichever version the last build ended with."""
+    jars = glob.glob(os.path.join(REPO, 'output', f'rehearsal-fabric-{game}-*.jar'))
     if not jars:
-        sys.exit('no Rehearsal jar in output/: gradlew build first')
+        sys.exit(f'no rehearsal-fabric-{game}-*.jar in output/: gradlew build first')
     return max(jars, key=os.path.getmtime)
 
 
@@ -99,7 +101,7 @@ def lib_path(lib):
     return f"{group.replace('.', '/')}/{name}/{version}/{name}-{version}.jar"
 
 
-def prepare(args, instance):
+def prepare(args, instance, game):
     run = args.run_dir
     mods = os.path.join(run, 'mods')
     os.makedirs(mods, exist_ok=True)
@@ -113,7 +115,7 @@ def prepare(args, instance):
             shutil.copy2(os.path.join(instance, 'mods', f), mods)
     added = []
     if not args.no_rehearsal:
-        added.append(rehearsal_jar())
+        added.append(rehearsal_jar(game))
     added += under_test
     if args.extra_mods:
         added += [os.path.join(args.extra_mods, f) for f in os.listdir(args.extra_mods) if f.endswith('.jar')]
@@ -197,7 +199,7 @@ def main():
     args.run_dir = os.path.abspath(args.run_dir)
     os.makedirs(args.run_dir, exist_ok=True)
     version, game = loader_version(instance)
-    added = prepare(args, instance)
+    added = prepare(args, instance, game)
     log = args.log or os.path.join(args.run_dir, 'launch.log')
     with open(log, 'w', encoding='utf-8') as out:
         out.write(f'{version}, added {", ".join(added) or "nothing"}, shader pack {args.shader or "as configured"}\n')
