@@ -34,7 +34,8 @@ import java.util.Locale;
  * cursor &lt;x&gt; &lt;y&gt; | cursor in &lt;x&gt; &lt;y&gt; | cursor slot &lt;n&gt; | cursor off
  *                                puts a virtual mouse cursor at GUI pixels of the screen, of the open
  *                                container's frame, or on a slot; "off" gives the real mouse back
- * click [left|right|middle]      a mouse click at the virtual cursor, through the game's own input path
+ * click [left|right|middle] [shift] [ctrl] [alt]
+ *                                a mouse click at the virtual cursor, through the game's own input path
  * scroll &lt;amount&gt;                the mouse wheel at the virtual cursor (positive is up)
  * key &lt;name&gt; [shift] [ctrl] [alt]  a key press and release through the game's own input path (e, escape, f3, ...)
  * type &lt;text&gt;                    types that text into the focused widget
@@ -150,8 +151,8 @@ public sealed interface Command {
     record Cursor(CursorTarget target, double x, double y) implements Command {
     }
 
-    /** {@code button}: 0 left, 1 right, 2 middle. */
-    record Click(int button) implements Command {
+    /** {@code button}: 0 left, 1 right, 2 middle. The modifiers are down for the click. */
+    record Click(int button, boolean shift, boolean ctrl, boolean alt) implements Command {
     }
 
     record Scroll(double amount) implements Command {
@@ -347,16 +348,28 @@ public sealed interface Command {
             }
             case "cursor" -> parseCursor(w);
             case "click" -> {
-                String usage = "click takes [left|right|middle]";
-                if (w.length > 2) {
-                    throw new IllegalArgumentException(usage);
+                String usage = "click takes [left|right|middle] [shift] [ctrl] [alt]";
+                int button = 0;
+                boolean shift = false;
+                boolean ctrl = false;
+                boolean alt = false;
+                for (int i = 1; i < w.length; i++) {
+                    String word = w[i].toLowerCase(Locale.ROOT);
+                    switch (word) {
+                        case "shift" -> shift = true;
+                        case "ctrl" -> ctrl = true;
+                        case "alt" -> alt = true;
+                        case "left", "right", "middle" -> {
+                            // The button comes first, and once.
+                            if (i != 1) {
+                                throw new IllegalArgumentException(usage);
+                            }
+                            button = word.equals("left") ? 0 : word.equals("right") ? 1 : 2;
+                        }
+                        default -> throw new IllegalArgumentException(usage);
+                    }
                 }
-                yield new Click(w.length == 1 ? 0 : switch (w[1].toLowerCase(Locale.ROOT)) {
-                    case "left" -> 0;
-                    case "right" -> 1;
-                    case "middle" -> 2;
-                    default -> throw new IllegalArgumentException(usage);
-                });
+                yield new Click(button, shift, ctrl, alt);
             }
             case "scroll" -> {
                 expectWords(w, 2, "scroll takes <amount> (positive is up)");

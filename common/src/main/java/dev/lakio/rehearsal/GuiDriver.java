@@ -342,8 +342,15 @@ final class GuiDriver {
         dev.lakio.rehearsal.mixin.MouseHandlerAccess mouse = aimedMouse(mc, "click");
         long window = mc.getWindow().getWindow();
         String before = mc.screen.getTitle().getString();
-        mouse.rehearsal$onPress(window, click.button(), 1, 0);
-        mouse.rehearsal$onPress(window, click.button(), 0, 0);
+        int mods = dev.lakio.rehearsal.core.HeldModifiers.bits(click.shift(), click.ctrl(), click.alt());
+        // Down for the event and for whoever asks the keyboard while it is handled.
+        dev.lakio.rehearsal.core.HeldModifiers.set(mods);
+        try {
+            mouse.rehearsal$onPress(window, click.button(), 1, mods);
+            mouse.rehearsal$onPress(window, click.button(), 0, mods);
+        } finally {
+            dev.lakio.rehearsal.core.HeldModifiers.set(0);
+        }
         Map<String, Object> fields = new LinkedHashMap<>();
         fields.put("x", cursorX);
         fields.put("y", cursorY);
@@ -364,7 +371,7 @@ final class GuiDriver {
         *///?}
     }
 
-    /** A key press and release. Its modifiers go with the event; code asking the keyboard itself does not see them. */
+    /** A key press and release. Its modifiers go with the event, and are down for code asking the keyboard itself. */
     static Map<String, Object> key(Minecraft mc, Command.Key key) {
         //? if <1.21.2 {
         com.mojang.blaze3d.platform.InputConstants.Key input;
@@ -377,11 +384,16 @@ final class GuiDriver {
         if (mc.screen == null && key.name().equals("escape")) {
             throw new IllegalStateException("escape with no screen open would pause the game");
         }
-        int mods = (key.shift() ? 1 : 0) | (key.ctrl() ? 2 : 0) | (key.alt() ? 4 : 0);
+        int mods = dev.lakio.rehearsal.core.HeldModifiers.bits(key.shift(), key.ctrl(), key.alt());
         long window = mc.getWindow().getWindow();
         keep(mc);
-        mc.keyboardHandler.keyPress(window, input.getValue(), 0, 1, mods);
-        mc.keyboardHandler.keyPress(window, input.getValue(), 0, 0, mods);
+        dev.lakio.rehearsal.core.HeldModifiers.set(mods);
+        try {
+            mc.keyboardHandler.keyPress(window, input.getValue(), 0, 1, mods);
+            mc.keyboardHandler.keyPress(window, input.getValue(), 0, 0, mods);
+        } finally {
+            dev.lakio.rehearsal.core.HeldModifiers.set(0);
+        }
         Map<String, Object> fields = new LinkedHashMap<>();
         fields.put("code", input.getValue());
         fields.put("screen", mc.screen == null ? "none" : mc.screen.getTitle().getString());

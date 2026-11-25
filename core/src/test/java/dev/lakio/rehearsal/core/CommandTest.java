@@ -161,9 +161,14 @@ class CommandTest {
         assertThrows(IllegalArgumentException.class, () -> Command.parse("cursor slot x"));
         assertThrows(IllegalArgumentException.class, () -> Command.parse("cursor in 1"));
         assertFalse(Command.parse("cursor 1 2").needsPlayer());
-        assertEquals(new Command.Click(0), Command.parse("click"));
-        assertEquals(new Command.Click(1), Command.parse("click right"));
+        assertEquals(new Command.Click(0, false, false, false), Command.parse("click"));
+        assertEquals(new Command.Click(1, false, false, false), Command.parse("click right"));
+        assertEquals(new Command.Click(0, true, false, false), Command.parse("click shift"));
+        assertEquals(new Command.Click(2, true, true, false), Command.parse("click middle ctrl SHIFT"));
+        assertEquals(new Command.Click(0, false, false, true), Command.parse("click left alt"));
         assertThrows(IllegalArgumentException.class, () -> Command.parse("click twice"));
+        assertThrows(IllegalArgumentException.class, () -> Command.parse("click shift right"));
+        assertThrows(IllegalArgumentException.class, () -> Command.parse("click left right"));
         assertEquals(new Command.Scroll(-2), Command.parse("scroll -2"));
         assertThrows(IllegalArgumentException.class, () -> Command.parse("scroll"));
         assertEquals(new Command.Key("e", false, false, false), Command.parse("key E"));

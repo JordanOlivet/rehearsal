@@ -67,7 +67,7 @@ wait screen [timeout]            until a screen is open (default 10 s), then as 
 close                            closes the open screen
 slot <n> [left|right|shift|middle|drop]   clicks slot n of the open container
 cursor <x> <y> | cursor in <x> <y> | cursor slot <n> | cursor off
-click [left|right|middle]        a mouse click at the virtual cursor
+click [left|right|middle] [shift] [ctrl] [alt]   a mouse click at the virtual cursor
 scroll <amount>                  the mouse wheel at the virtual cursor (positive is up)
 key <name> [shift] [ctrl] [alt]  a key press and release (e, escape, enter, f3, left.shift, ...)
 type <text>                      types that text into the focused widget
@@ -82,9 +82,10 @@ them answer (a recipe viewer's keys work). The real mouse and keyboard are
 left alone and the window needs no focus. `slot` sends what a click on the
 slot sends, without the mouse. `click` and `scroll` need an open screen: in
 the world a press would take the user's mouse, so the world is driven by
-`use`, `hold` and `hotbar`. A key's modifiers go with its event; code that
-asks the keyboard itself (`Screen.hasShiftDown()`) does not see them, which is
-why `slot <n> shift` exists.
+`use`, `hold` and `hotbar`. The modifiers of a `click` or a `key` go with its
+event, and count as down for code that asks the keyboard itself
+(`Screen.hasShiftDown()`, a recipe viewer's "move everything" click) from the
+press to the release; the real keyboard is not touched.
 
 Any other verb goes to the extensions; none taking it is a failed reply.
 
