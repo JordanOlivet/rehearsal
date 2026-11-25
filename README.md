@@ -88,6 +88,16 @@ why `slot <n> shift` exists.
 
 Any other verb goes to the extensions; none taking it is a failed reply.
 
+On a server (not in single player), `command`, `tp` and a replay's opening
+teleport are paced under vanilla's chat spam guard: the server adds 20 per
+command, takes 1 per tick, and kicks a player who is not an operator once it
+reaches 200, which ten commands in one tick do. Rehearsal sends a burst of six,
+then one every 24 ticks, and logs `commands are paced` the first time it holds
+one. It paces operators too: from the client, operator status cannot be told
+apart from command rights a permission mod grants. A scenario's other commands
+wait behind a held one, in order. Extensions that send commands themselves are
+not paced.
+
 ## JSON scenarios
 
 ```json

@@ -1,6 +1,7 @@
 package dev.lakio.rehearsal;
 
 import com.mojang.blaze3d.platform.NativeImage;
+import dev.lakio.rehearsal.core.ChatPacer;
 import dev.lakio.rehearsal.core.Command;
 import dev.lakio.rehearsal.core.FlightPath;
 import dev.lakio.rehearsal.core.Inbox;
@@ -84,6 +85,14 @@ public final class RehearsalClient {
     private final boolean scenario;
     private int scenarioFailures;
     private long scenarioDeadlineTick;
+    /** The server's chat spam guard, mirrored (see ChatPacer); whether it has held a command yet. */
+    private final ChatPacer chat = new ChatPacer();
+    private boolean chatPaced;
+
+    /** The commands that reach the server as a chat command, which its spam guard counts. */
+    private static boolean sendsCommand(Command command) {
+        return command instanceof Command.Chat || command instanceof Command.Teleport;
+    }
 
     private RehearsalClient(Inbox inbox, Extensions extensions, boolean scenario) {
         this.inbox = inbox;
@@ -223,6 +232,13 @@ public final class RehearsalClient {
             if (next.command() != null && next.command().needsPlayer() && mc.player == null) {
                 return; // a world is loading: the command waits for it
             }
+            if (sendsCommand(next.command()) && !mc.hasSingleplayerServer() && !chat.ready(ticks)) {
+                if (!chatPaced) {
+                    chatPaced = true;
+                    Rehearsal.LOG.info("Rehearsal: on a server, commands are paced under its chat spam guard");
+                }
+                return; // the server would kick a player sending faster
+            }
             queue.poll();
             current = next;
             if (!start(mc)) {
@@ -244,9 +260,11 @@ public final class RehearsalClient {
         Command command = e.command();
         if (command instanceof Command.Chat c) {
             player.connection.sendCommand(c.text());
+            chat.sent(ticks);
             reply(e, true, Map.of());
         } else if (command instanceof Command.Teleport t) {
             player.connection.sendCommand(t.asCommand());
+            chat.sent(ticks);
             reply(e, true, Map.of("sent", "/" + t.asCommand()));
         } else if (command instanceof Command.Look l) {
             player.setYRot(l.yaw());
@@ -631,6 +649,7 @@ public final class RehearsalClient {
             // A long first step would be refused by a remote server as moving too fast.
             p.connection.sendCommand(new Command.Teleport(first.x(), first.y(), first.z(), first.yaw(),
                     first.pitch()).asCommand());
+            chat.sent(ticks);
             waitUntilTick = ticks + REPLAY_TELEPORT_TICKS;
         }
         if (r.every() > 0 && !guiHidden(mc)) {
