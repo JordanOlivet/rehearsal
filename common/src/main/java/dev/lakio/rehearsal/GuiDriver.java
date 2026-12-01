@@ -362,6 +362,60 @@ final class GuiDriver {
         *///?}
     }
 
+    /**
+     * A press at the virtual cursor, a move in steps of at most
+     * {@link Command#DRAG_STEP} GUI pixels, a release where it ends; the
+     * cursor stays there. Each step goes where the game turns the window's
+     * mouse moves into the screen's moved and dragged events, the loader's
+     * events included. That path runs only while the window is active, so a
+     * step marks it active for its own length when it is not (the
+     * background test window): nothing else runs meanwhile.
+     */
+    static Map<String, Object> drag(Minecraft mc, Command.Drag drag) {
+        //? if <1.21.2 {
+        dev.lakio.rehearsal.mixin.MouseHandlerAccess mouse = aimedMouse(mc, "drag");
+        long window = mc.getWindow().getWindow();
+        com.mojang.blaze3d.platform.Window frame = mc.getWindow();
+        double toScreenX = (double) frame.getScreenWidth() / frame.getGuiScaledWidth();
+        double toScreenY = (double) frame.getScreenHeight() / frame.getGuiScaledHeight();
+        double startX = cursorX;
+        double startY = cursorY;
+        int steps = Math.max(1, (int) Math.ceil(Math.max(Math.abs(drag.dx()), Math.abs(drag.dy())) / Command.DRAG_STEP));
+        mouse.rehearsal$onPress(window, drag.button(), 1, 0);
+        try {
+            for (int i = 1; i <= steps; i++) {
+                double x = startX + drag.dx() * i / steps;
+                double y = startY + drag.dy() * i / steps;
+                mouse.rehearsal$setAccumulatedDX((x - cursorX) * toScreenX);
+                mouse.rehearsal$setAccumulatedDY((y - cursorY) * toScreenY);
+                cursorX = x;
+                cursorY = y;
+                keep(mc);
+                boolean active = mc.isWindowActive();
+                if (!active) {
+                    mc.setWindowActive(true);
+                }
+                try {
+                    mc.mouseHandler.handleAccumulatedMovement();
+                } finally {
+                    if (!active) {
+                        mc.setWindowActive(false);
+                    }
+                }
+            }
+        } finally {
+            mouse.rehearsal$onPress(window, drag.button(), 0, 0);
+        }
+        Map<String, Object> fields = new LinkedHashMap<>();
+        fields.put("x", cursorX);
+        fields.put("y", cursorY);
+        fields.put("steps", steps);
+        return fields;
+        //?} else {
+        /*throw new IllegalStateException(UNSUPPORTED);
+        *///?}
+    }
+
     static Map<String, Object> scroll(Minecraft mc, Command.Scroll scroll) {
         //? if <1.21.2 {
         aimedMouse(mc, "scroll").rehearsal$onScroll(mc.getWindow().getWindow(), 0, scroll.amount());

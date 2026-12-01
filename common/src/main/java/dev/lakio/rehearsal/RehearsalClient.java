@@ -340,9 +340,21 @@ public final class RehearsalClient {
                 || command instanceof Command.Close || command instanceof Command.Slot
                 || command instanceof Command.Cursor || command instanceof Command.Click
                 || command instanceof Command.Scroll || command instanceof Command.Key
-                || command instanceof Command.Type) {
+                || command instanceof Command.Type || command instanceof Command.Drag) {
             try {
                 reply(e, true, gui(mc, command));
+            } catch (IllegalArgumentException | IllegalStateException ex) {
+                reply(e, false, Map.of("error", String.valueOf(ex.getMessage())));
+            }
+        } else if (command instanceof Command.CursorPoint p) {
+            try {
+                double[] at = extensions.point(p.name());
+                if (at == null) {
+                    reply(e, false, Map.of("error", "no extension knows the point '" + p.name()
+                            + "' (extensions: " + Rehearsal.EXTENSIONS + ")"));
+                } else {
+                    reply(e, true, GuiDriver.cursor(mc, new Command.Cursor(Command.CursorTarget.SCREEN, at[0], at[1])));
+                }
             } catch (IllegalArgumentException | IllegalStateException ex) {
                 reply(e, false, Map.of("error", String.valueOf(ex.getMessage())));
             }
@@ -478,6 +490,8 @@ public final class RehearsalClient {
             return GuiDriver.click(mc, c);
         } else if (command instanceof Command.Scroll c) {
             return GuiDriver.scroll(mc, c);
+        } else if (command instanceof Command.Drag c) {
+            return GuiDriver.drag(mc, c);
         } else if (command instanceof Command.Key c) {
             return GuiDriver.key(mc, c);
         } else if (command instanceof Command.Type c) {

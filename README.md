@@ -66,15 +66,17 @@ screen                           the open screen: title, class, and a container'
 wait screen [timeout]            until a screen is open (default 10 s), then as "screen"
 close                            closes the open screen
 slot <n> [left|right|shift|middle|drop]   clicks slot n of the open container
-cursor <x> <y> | cursor in <x> <y> | cursor slot <n> | cursor off
+cursor <x> <y> | cursor in <x> <y> | cursor slot <n> | cursor point <name> | cursor off
 click [left|right|middle] [shift] [ctrl] [alt]   a mouse click at the virtual cursor
+drag <dx> <dy> [left|right|middle]   a press at the virtual cursor, a move by dx, dy GUI pixels, a release
 scroll <amount>                  the mouse wheel at the virtual cursor (positive is up)
 key <name> [shift] [ctrl] [alt]  a key press and release (e, escape, enter, f3, left.shift, ...)
 type <text>                      types that text into the focused widget
 ```
 
 `cursor` places a virtual mouse cursor, in GUI pixels of the whole screen, of
-the open container's frame (`in`), or on a slot; it stays there, so the next
+the open container's frame (`in`), on a slot, or on a point an extension
+names (`point`, see Extensions); it stays there, so the next
 frames draw the hover and its tooltip, until `cursor off` gives the real mouse
 back. `click`, `scroll`, `key` and `type` enter the game where the window's
 own callbacks do: the loader's screen events fire and the mods listening to
@@ -129,6 +131,20 @@ Map<String, Object> state()         // added to "state", "wait stable" and repla
 Boolean quiet()                     // "wait stable": false while busy, null for no opinion
 String run(List<String> words)      // a verb: a reply message, or null when the verb is not its own;
                                     // IllegalArgumentException for a wrong use (its message is the reply)
+double[] point(String name)         // "cursor point <name>": {x, y} in GUI pixels of the screen, or null
+                                    // when the name is not its own (a button, a handle to drag)
+```
+
+`drag` presses at the virtual cursor, moves it in steps of at most 4 GUI
+pixels and releases it where it ends; the cursor stays there. Each step enters
+where the game turns the window's mouse moves into the screen's moved and
+dragged events (the loader's events included). The game runs that path only
+while its window is active, so a step marks a background window active for
+its own length. `cursor point` then `drag` moves a mod's handle by name:
+
+```
+cursor point zonemap.side.depth
+drag 0 -20
 ```
 
 The mod ships the class in its own jar, where it does nothing without

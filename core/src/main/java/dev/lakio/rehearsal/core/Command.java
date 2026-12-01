@@ -31,11 +31,14 @@ import java.util.Locale;
  * wait screen [timeout]          until a screen is open (default 10 s), then as "screen"
  * close                          closes the open screen
  * slot &lt;n&gt; [left|right|shift|middle|drop]   clicks slot n of the open container (left by default)
- * cursor &lt;x&gt; &lt;y&gt; | cursor in &lt;x&gt; &lt;y&gt; | cursor slot &lt;n&gt; | cursor off
+ * cursor &lt;x&gt; &lt;y&gt; | cursor in &lt;x&gt; &lt;y&gt; | cursor slot &lt;n&gt; | cursor point &lt;name&gt; | cursor off
  *                                puts a virtual mouse cursor at GUI pixels of the screen, of the open
- *                                container's frame, or on a slot; "off" gives the real mouse back
+ *                                container's frame, on a slot, or on a point an extension names;
+ *                                "off" gives the real mouse back
  * click [left|right|middle] [shift] [ctrl] [alt]
  *                                a mouse click at the virtual cursor, through the game's own input path
+ * drag &lt;dx&gt; &lt;dy&gt; [left|right|middle]
+ *                                presses at the virtual cursor, moves it by dx, dy GUI pixels, releases
  * scroll &lt;amount&gt;                the mouse wheel at the virtual cursor (positive is up)
  * key &lt;name&gt; [shift] [ctrl] [alt]  a key press and release through the game's own input path (e, escape, f3, ...)
  * type &lt;text&gt;                    types that text into the focused widget
@@ -151,9 +154,20 @@ public sealed interface Command {
     record Cursor(CursorTarget target, double x, double y) implements Command {
     }
 
+    /** The virtual cursor on a point an extension names (a control of the mod under test). */
+    record CursorPoint(String name) implements Command {
+    }
+
     /** {@code button}: 0 left, 1 right, 2 middle. The modifiers are down for the click. */
     record Click(int button, boolean shift, boolean ctrl, boolean alt) implements Command {
     }
+
+    /** A press at the virtual cursor, a move by {@code dx}, {@code dy} GUI pixels, a release; {@code button} as a click's. */
+    record Drag(double dx, double dy, int button) implements Command {
+    }
+
+    /** GUI pixels a drag moves the cursor per step, at most: each step is one mouse move the screen sees. */
+    int DRAG_STEP = 4;
 
     record Scroll(double amount) implements Command {
     }
@@ -371,6 +385,22 @@ public sealed interface Command {
                 }
                 yield new Click(button, shift, ctrl, alt);
             }
+            case "drag" -> {
+                String usage = "drag takes <dx> <dy> [left|right|middle] (GUI pixels from the virtual cursor)";
+                if (w.length != 3 && w.length != 4) {
+                    throw new IllegalArgumentException(usage);
+                }
+                int button = 0;
+                if (w.length == 4) {
+                    switch (w[3].toLowerCase(Locale.ROOT)) {
+                        case "left" -> button = 0;
+                        case "right" -> button = 1;
+                        case "middle" -> button = 2;
+                        default -> throw new IllegalArgumentException(usage);
+                    }
+                }
+                yield new Drag(number(w[1]), number(w[2]), button);
+            }
             case "scroll" -> {
                 expectWords(w, 2, "scroll takes <amount> (positive is up)");
                 yield new Scroll(number(w[1]));
@@ -406,9 +436,12 @@ public sealed interface Command {
     }
 
     private static Command parseCursor(String[] w) {
-        String usage = "cursor takes <x> <y>, in <x> <y>, slot <index> or off";
+        String usage = "cursor takes <x> <y>, in <x> <y>, slot <index>, point <name> or off";
         if (w.length == 2 && w[1].equalsIgnoreCase("off")) {
             return new Cursor(CursorTarget.OFF, 0, 0);
+        }
+        if (w.length == 3 && w[1].equalsIgnoreCase("point")) {
+            return new CursorPoint(w[2]);
         }
         if (w.length == 3 && w[1].equalsIgnoreCase("slot")) {
             int index = whole(w[2], "slot index");

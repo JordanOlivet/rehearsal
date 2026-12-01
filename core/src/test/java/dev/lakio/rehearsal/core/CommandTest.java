@@ -169,6 +169,15 @@ class CommandTest {
         assertThrows(IllegalArgumentException.class, () -> Command.parse("click twice"));
         assertThrows(IllegalArgumentException.class, () -> Command.parse("click shift right"));
         assertThrows(IllegalArgumentException.class, () -> Command.parse("click left right"));
+        assertEquals(new Command.CursorPoint("zonemap.side.depth"), Command.parse("cursor point zonemap.side.depth"));
+        assertThrows(IllegalArgumentException.class, () -> Command.parse("cursor point"));
+        assertEquals(new Command.Drag(0, -20.5, 0), Command.parse("drag 0 -20.5"));
+        assertEquals(new Command.Drag(12, 3, 1), Command.parse("drag 12 3 RIGHT"));
+        assertEquals(new Command.Drag(1, 1, 2), Command.parse("drag 1 1 middle"));
+        assertThrows(IllegalArgumentException.class, () -> Command.parse("drag 4"));
+        assertThrows(IllegalArgumentException.class, () -> Command.parse("drag 4 x"));
+        assertThrows(IllegalArgumentException.class, () -> Command.parse("drag 4 4 twice"));
+        assertFalse(Command.parse("drag 1 2").needsPlayer());
         assertEquals(new Command.Scroll(-2), Command.parse("scroll -2"));
         assertThrows(IllegalArgumentException.class, () -> Command.parse("scroll"));
         assertEquals(new Command.Key("e", false, false, false), Command.parse("key E"));

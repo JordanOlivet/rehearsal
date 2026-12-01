@@ -24,6 +24,12 @@ public interface MouseHandlerAccess {
     @Accessor("ypos")
     void rehearsal$setYpos(double y);
 
+    @Accessor("accumulatedDX")
+    void rehearsal$setAccumulatedDX(double dx);
+
+    @Accessor("accumulatedDY")
+    void rehearsal$setAccumulatedDY(double dy);
+
     @Invoker("onPress")
     void rehearsal$onPress(long window, int button, int action, int mods);
 

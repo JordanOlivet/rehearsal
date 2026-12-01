@@ -20,6 +20,9 @@ import java.util.Map;
  * String run(List&lt;String&gt; words)      a verb Rehearsal does not know: a reply message, or null
  *                                      when the verb is not its own; IllegalArgumentException
  *                                      for a wrong use (its message is the reply)
+ * double[] point(String name)          for "cursor point": {x, y} in GUI pixels of the screen, or
+ *                                      null when the name is not its own; IllegalArgumentException
+ *                                      for a wrong use
  * </pre>
  *
  * So a mod keeps one small class and no compile dependency, and ships it in
@@ -28,7 +31,7 @@ import java.util.Map;
  */
 final class Extensions {
 
-    private record Extension(String name, Object target, Method state, Method quiet, Method run) {
+    private record Extension(String name, Object target, Method state, Method quiet, Method run, Method point) {
     }
 
     private final List<Extension> extensions = new ArrayList<>();
@@ -46,7 +49,7 @@ final class Extensions {
                 Method nameMethod = method(type, "name");
                 String key = nameMethod != null ? String.valueOf(nameMethod.invoke(target)) : type.getSimpleName();
                 result.extensions.add(new Extension(key, target, method(type, "state"), method(type, "quiet"),
-                        method(type, "run", List.class)));
+                        method(type, "run", List.class), method(type, "point", String.class)));
                 Rehearsal.LOG.info("Rehearsal extension {} loaded ({})", key, name);
             } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
                 Rehearsal.LOG.error("Rehearsal extension {} could not load: {}", name, e.toString());
@@ -132,6 +135,38 @@ final class Extensions {
                 }
                 throw new IllegalStateException(e.name() + ": " + cause(ex));
             } catch (ReflectiveOperationException | RuntimeException ex) {
+                throw new IllegalStateException(e.name() + ": " + cause(ex));
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Asks the extensions in order where a named point is (a control of the
+     * mod under test), in GUI pixels of the screen.
+     *
+     * @return the first {x, y} an extension gives, or null when none knows the name
+     * @throws IllegalArgumentException for a wrong use, with the extension's message
+     */
+    double[] point(String name) {
+        for (Extension e : extensions) {
+            if (e.point() == null) {
+                continue;
+            }
+            try {
+                Object reply = e.point().invoke(e.target(), name);
+                if (reply instanceof double[] at && at.length == 2) {
+                    return at;
+                }
+                if (reply != null) {
+                    throw new IllegalStateException(e.name() + ": point() gave " + reply + ", not a double[2]");
+                }
+            } catch (InvocationTargetException ex) {
+                if (ex.getCause() instanceof IllegalArgumentException wrong) {
+                    throw wrong;
+                }
+                throw new IllegalStateException(e.name() + ": " + cause(ex));
+            } catch (ReflectiveOperationException ex) {
                 throw new IllegalStateException(e.name() + ": " + cause(ex));
             }
         }
