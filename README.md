@@ -172,6 +172,12 @@ Python 3.11+, run with `python -I` (or `uv run`). Machine paths go in
 - `scripts/analyze_multi.py <run>`: a variants by positions table of one run
   (measures named `<variant>_<position>`, repeats `#r<n>`).
 
+## Getting the jar
+
+Each version's jars are on the repository's
+[releases](https://github.com/JordanOlivet/rehearsal/releases), one per loader
+and Minecraft version: `rehearsal-<loader>-<minecraft>-<version>.jar`.
+
 ## Build
 
 ```
