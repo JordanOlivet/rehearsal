@@ -31,8 +31,10 @@ change they wait for is not there until it is released:
 
 1. Bump `version=` in `gradle.properties` (SemVer: a new verb is a minor, a
    fix a patch) and push the commit.
-2. On the user's word, push the tag `v<version>`: `.github/workflows/release.yml`
-   builds every jar at that version and creates the release.
+2. On the user's word, push the tag `v<version>`:
+   `.github/workflows/release.yml` builds the jars at that version (the
+   `minecraft_versions` of `gradle.properties`, NeoForge and Fabric) and
+   creates the release.
 
 A released version is never rebuilt: a fix is a new version.
 

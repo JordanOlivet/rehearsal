@@ -176,7 +176,9 @@ Python 3.11+, run with `python -I` (or `uv run`). Machine paths go in
 
 Each version's jars are on the repository's
 [releases](https://github.com/JordanOlivet/rehearsal/releases), one per loader
-and Minecraft version: `rehearsal-<loader>-<minecraft>-<version>.jar`.
+(NeoForge, Fabric) and Minecraft version from 1.21.1:
+`rehearsal-<loader>-<minecraft>-<version>.jar`. The 1.20.1 jars are not
+released: build them (below).
 
 ## Build
 
