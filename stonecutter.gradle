@@ -15,7 +15,7 @@ plugins {
 
 stonecutter.active '1.21.1'
 
-// Renames between versions, applied to the whole source of a node (ADR-165): the
+// Renames between versions, applied to the whole source of a node: the
 // sources are written for 1.21.1 (the active version), and these turn its names into
 // a later version's. A rename here must be one to one, and its new name absent from
 // the 1.21.1 sources, since switching the active version applies it backwards too.
