@@ -12,10 +12,9 @@ codebase (MultiLoader: `core` pure Java, `common` against vanilla, one thin
 project per loader). It is generic: it never names a mod under test; a mod
 plugs in through an extension class it ships itself.
 
-The repository is private for now but kept to the rules of a public one: no
-instance names, machine paths, host names or world seeds in tracked files.
-Machine paths go in `local.properties` (gitignored); tracked files cite the
-key.
+The repository is public: no instance names, machine paths, host names or
+world seeds in tracked files or commit messages. Machine paths go in
+`local.properties` (gitignored); tracked files cite the key.
 
 ## Commands
 
@@ -23,6 +22,19 @@ key.
 .\gradlew.bat build --no-daemon      # both jars (copied to output/), core unit tests
 .\gradlew.bat :core:test             # the command language, inbox, scenarios, flights
 ```
+
+## Releases
+
+The mods tested with Rehearsal take its jar from a GitHub Release, by version
+(`rehearsal-<loader>-<minecraft>-<version>.jar`), not from a checkout. A
+change they wait for is not there until it is released:
+
+1. Bump `version=` in `gradle.properties` (SemVer: a new verb is a minor, a
+   fix a patch) and push the commit.
+2. On the user's word, push the tag `v<version>`: `.github/workflows/release.yml`
+   builds every jar at that version and creates the release.
+
+A released version is never rebuilt: a fix is a new version.
 
 ## Rules
 

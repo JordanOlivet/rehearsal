@@ -1,0 +1,30 @@
+name: Release
+
+# Push a tag v<gradle.properties version>[-<pre-release>] (v0.1.0) to build
+# every jar at that version and attach them to a GitHub Release, where the
+# mods tested with Rehearsal take the one of their loader and Minecraft
+# version: rehearsal-<loader>-<minecraft>-<version>.jar.
+#
+# Rehearsal is a test tool and goes to no mod store: the reusable workflow is
+# given no Modrinth or CurseForge id, so it only builds and releases.
+
+on:
+  push:
+    tags: ['v*']
+
+jobs:
+  publish:
+    permissions:
+      contents: write
+    uses: JordanOlivet/ci-workflows/.github/workflows/publish-mod.yml@v1
+    with:
+      tag: ${{ github.ref_name }}
+      mod-name: Rehearsal
+      # The JDK Gradle itself runs on (gradle/gradle-daemon-jvm.properties);
+      # the toolchains the versions compile with are fetched by Gradle.
+      java-version: '25'
+      # Read for the mod stores only; the reusable workflow refuses an empty value.
+      game-versions: 1.21.1
+      targets: >-
+        [{"loader":"neoforge","label":"NeoForge","files":"neoforge/build/libs/rehearsal-neoforge-*.jar"},
+         {"loader":"fabric","label":"Fabric","files":"fabric/build/libs/rehearsal-fabric-*.jar"}]
