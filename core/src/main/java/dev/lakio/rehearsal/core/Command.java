@@ -4,6 +4,10 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 
+import static dev.lakio.rehearsal.core.Words.expectWords;
+import static dev.lakio.rehearsal.core.Words.number;
+import static dev.lakio.rehearsal.core.Words.positive;
+
 /**
  * One line of a command file ({@link Inbox}): what a test asks the client to
  * do, with no keystroke. One command per line, words split on spaces;
@@ -242,7 +246,7 @@ public sealed interface Command {
                 expectWords(w, 1, "state takes no argument");
                 yield new State();
             }
-            case "wait" -> parseWait(w);
+            case "wait" -> WaitCommands.parse(w);
             case "window" -> {
                 String usage = "window takes minimize, background or restore";
                 expectWords(w, 2, usage);
@@ -502,64 +506,5 @@ public sealed interface Command {
     /** A save folder name: as a file name, spaces excluded (one word). */
     private static String worldName(String word) {
         return name(word, "world");
-    }
-
-    private static Command parseWait(String[] w) {
-        String what = w.length > 1 ? w[1].toLowerCase(Locale.ROOT) : "";
-        switch (what) {
-            case "stable" -> {
-                if (w.length > 4) {
-                    throw new IllegalArgumentException("wait stable takes [timeout seconds] [hold seconds]");
-                }
-                double timeout = w.length > 2 ? positive(w[2]) : 120;
-                double hold = w.length > 3 ? positive(w[3]) : 2;
-                return new WaitStable(timeout, hold);
-            }
-            case "ticks" -> {
-                expectWords(w, 3, "wait ticks takes <n>");
-                double n = positive(w[2]);
-                if (n != Math.rint(n) || n > Integer.MAX_VALUE) {
-                    throw new IllegalArgumentException("wait ticks takes a whole number");
-                }
-                return new WaitTicks((int) n);
-            }
-            case "seconds" -> {
-                expectWords(w, 3, "wait seconds takes <s>");
-                return new WaitSeconds(positive(w[2]));
-            }
-            case "screen" -> {
-                if (w.length > 3) {
-                    throw new IllegalArgumentException("wait screen takes [timeout seconds]");
-                }
-                return new WaitScreen(w.length > 2 ? positive(w[2]) : DEFAULT_SCREEN_TIMEOUT);
-            }
-            default -> throw new IllegalArgumentException("wait takes stable, screen, ticks <n> or seconds <s>");
-        }
-    }
-
-    private static void expectWords(String[] w, int count, String message) {
-        if (w.length != count) {
-            throw new IllegalArgumentException(message);
-        }
-    }
-
-    private static double number(String word) {
-        try {
-            double d = Double.parseDouble(word);
-            if (!Double.isFinite(d)) {
-                throw new NumberFormatException();
-            }
-            return d;
-        } catch (NumberFormatException e) {
-            throw new IllegalArgumentException("not a number: '" + word + "' (relative ~ and ^ are not accepted)");
-        }
-    }
-
-    private static double positive(String word) {
-        double d = number(word);
-        if (d <= 0) {
-            throw new IllegalArgumentException("expected a number above 0: '" + word + "'");
-        }
-        return d;
     }
 }
