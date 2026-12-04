@@ -21,6 +21,7 @@ import static dev.lakio.rehearsal.core.Words.positive;
  * state                          position, fps, and every extension's state
  * wait stable [timeout] [hold]   until the game's chunks and every extension are quiet for hold s (default 120, 2)
  * wait ticks &lt;n&gt; | wait seconds &lt;s&gt;
+ * wait until [timeout] &lt;path&gt; &lt;value&gt;   until "state" holds that value at that dotted path (default 10 s), then as "state"
  * window minimize|background|restore   taskbar, behind the others (both unfocused), or in front, focused
  * record start &lt;name&gt; | record stop      records the camera to flights/&lt;name&gt;.flight
  * replay &lt;name&gt; [speed &lt;f&gt;] [every &lt;n&gt;]  flies that flight again, a screenshot every n ticks
@@ -86,6 +87,13 @@ public sealed interface Command {
     }
 
     record WaitSeconds(double seconds) implements Command {
+    }
+
+    /** Seconds a {@code wait until} gives its value when not given. */
+    double DEFAULT_UNTIL_TIMEOUT = 10;
+
+    /** Until {@code state} holds {@code value} at {@code path}, as {@link StatePath#holds} compares them. */
+    record WaitUntil(double timeoutSeconds, String path, String value) implements Command {
     }
 
     record Reload() implements Command {

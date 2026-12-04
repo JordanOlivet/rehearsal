@@ -7,6 +7,7 @@ import dev.lakio.rehearsal.core.FrameMeasure;
 import dev.lakio.rehearsal.core.Inbox;
 import dev.lakio.rehearsal.core.Scenario;
 import dev.lakio.rehearsal.core.SettleWatch;
+import dev.lakio.rehearsal.core.StatePath;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.player.LocalPlayer;
@@ -328,6 +329,9 @@ public final class RehearsalClient {
         } else if (command instanceof Command.WaitScreen w) {
             waitUntilNanos = System.nanoTime() + (long) (w.timeoutSeconds() * 1e9);
             return step(mc);
+        } else if (command instanceof Command.WaitUntil w) {
+            waitUntilNanos = System.nanoTime() + (long) (w.timeoutSeconds() * 1e9);
+            return step(mc);
         } else if (command instanceof Command.Use || command instanceof Command.Hold
                 || command instanceof Command.Hotbar || command instanceof Command.ScreenInfo
                 || command instanceof Command.Close || command instanceof Command.Slot
@@ -461,9 +465,33 @@ public final class RehearsalClient {
             } catch (IllegalStateException ex) {
                 reply(e, false, Map.of("error", String.valueOf(ex.getMessage())));
             }
+        } else if (command instanceof Command.WaitUntil w) {
+            return stepWaitUntil(mc, w);
         } else {
             throw new IllegalStateException("not a waiting command: " + e.text());
         }
+        return true;
+    }
+
+    /** One tick of a wait for a state value; true once it came, or failed. */
+    private boolean stepWaitUntil(Minecraft mc, Command.WaitUntil w) {
+        Map<String, Object> fields = state(mc);
+        boolean met;
+        try {
+            met = StatePath.holds(fields, w.path(), w.value());
+        } catch (IllegalArgumentException ex) {
+            reply(current, false, Map.of("error", String.valueOf(ex.getMessage())));
+            return true;
+        }
+        // A difference, not a comparison: a deadline far ahead wraps around the long.
+        if (!met && System.nanoTime() - waitUntilNanos < 0) {
+            return false;
+        }
+        if (!met) {
+            fields.put("error", w.path() + " is " + StatePath.text(fields, w.path()) + " after "
+                    + w.timeoutSeconds() + " s");
+        }
+        reply(current, met, fields);
         return true;
     }
 
