@@ -1,14 +1,13 @@
 package dev.lakio.rehearsal;
 
-import com.mojang.blaze3d.platform.NativeImage;
 import dev.lakio.rehearsal.core.ChatPacer;
 import dev.lakio.rehearsal.core.Command;
 import dev.lakio.rehearsal.core.FlightPath;
+import dev.lakio.rehearsal.core.FrameMeasure;
 import dev.lakio.rehearsal.core.Inbox;
 import dev.lakio.rehearsal.core.Scenario;
 import dev.lakio.rehearsal.core.SettleWatch;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.Difficulty;
@@ -24,8 +23,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
-import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -77,10 +74,8 @@ public final class RehearsalClient {
     private double replayAt;
     private int replayPlayed;
     private long replayStart;
-    /** Frame times being measured (milliseconds), frames left, the last frame's time. */
-    private final List<Double> frameMillis = new ArrayList<>();
-    private int measureLeft;
-    private long lastFrameNanos;
+    /** The frame times of a measure command. */
+    private final FrameMeasure measure = new FrameMeasure();
     /** A scenario run: the replies that failed, the deadline. */
     private final boolean scenario;
     private int scenarioFailures;
@@ -126,8 +121,8 @@ public final class RehearsalClient {
         RehearsalClient r = instance;
         if (r != null) {
             GuiDriver.keep(Minecraft.getInstance());
-            if (r.measureLeft > 0) {
-                r.onFrame();
+            if (r.measure.running()) {
+                r.measure.onFrame(System.nanoTime());
             }
         }
     }
@@ -278,9 +273,9 @@ public final class RehearsalClient {
             shotStarted = false;
             hudHidden = false;
             waitUntilTick = ticks;
-            if (!s.hud() && !guiHidden(mc)) {
-                hudWas = guiHidden(mc);
-                setGuiHidden(mc, true);
+            if (!s.hud() && !McCompat.guiHidden(mc)) {
+                hudWas = McCompat.guiHidden(mc);
+                McCompat.setGuiHidden(mc, true);
                 hudHidden = true;
                 waitUntilTick = ticks + HUD_HIDE_TICKS;
             }
@@ -311,9 +306,7 @@ public final class RehearsalClient {
         } else if (command instanceof Command.Replay r) {
             return startReplay(mc, r);
         } else if (command instanceof Command.Measure m) {
-            frameMillis.clear();
-            lastFrameNanos = 0;
-            measureLeft = m.frames();
+            measure.start(m.frames());
             Rehearsal.LOG.info("Rehearsal: measuring {} frames as {}", m.frames(), m.name());
             return false;
         } else if (command instanceof Command.Shader s) {
@@ -342,7 +335,7 @@ public final class RehearsalClient {
                 || command instanceof Command.Scroll || command instanceof Command.Key
                 || command instanceof Command.Type || command instanceof Command.Drag) {
             try {
-                reply(e, true, gui(mc, command));
+                reply(e, true, GuiDriver.run(mc, command));
             } catch (IllegalArgumentException | IllegalStateException ex) {
                 reply(e, false, Map.of("error", String.valueOf(ex.getMessage())));
             }
@@ -396,13 +389,13 @@ public final class RehearsalClient {
             }
             if (!shotStarted) {
                 shotStarted = true;
-                captureShot(mc, s.name(), result -> shot = result);
+                Shots.capture(mc, inbox.shots(), s.name(), result -> shot = result);
             }
             if (shot == null) {
                 return false; // the frame's read back is on its way (1.21.5 on)
             }
             if (hudHidden) {
-                setGuiHidden(mc, hudWas);
+                McCompat.setGuiHidden(mc, hudWas);
                 hudHidden = false;
             }
             if (shot.containsKey("error")) {
@@ -441,10 +434,14 @@ public final class RehearsalClient {
         } else if (command instanceof Command.Replay r) {
             return stepReplay(mc, r);
         } else if (command instanceof Command.Measure m) {
-            if (measureLeft > 0) {
+            if (measure.running()) {
                 return false;
             }
-            endMeasure(m);
+            try {
+                reply(e, true, measure.finish(dir().resolve("measures").resolve(m.name() + ".csv")));
+            } catch (IOException ex) {
+                reply(e, false, Map.of("error", String.valueOf(ex.getMessage())));
+            }
         } else if (command instanceof Command.Shader) {
             if (ticks < waitUntilTick) {
                 return false;
@@ -468,36 +465,6 @@ public final class RehearsalClient {
             throw new IllegalStateException("not a waiting command: " + e.text());
         }
         return true;
-    }
-
-    /** The screen and input commands (GuiDriver); a wrong use or a missing screen is its exception's message. */
-    private static Map<String, Object> gui(Minecraft mc, Command command) {
-        if (command instanceof Command.Use c) {
-            return GuiDriver.use(mc, c);
-        } else if (command instanceof Command.Hold c) {
-            return GuiDriver.hold(mc, c);
-        } else if (command instanceof Command.Hotbar c) {
-            return GuiDriver.hotbar(mc, c);
-        } else if (command instanceof Command.ScreenInfo) {
-            return GuiDriver.screen(mc);
-        } else if (command instanceof Command.Close) {
-            return GuiDriver.close(mc);
-        } else if (command instanceof Command.Slot c) {
-            return GuiDriver.slot(mc, c);
-        } else if (command instanceof Command.Cursor c) {
-            return GuiDriver.cursor(mc, c);
-        } else if (command instanceof Command.Click c) {
-            return GuiDriver.click(mc, c);
-        } else if (command instanceof Command.Scroll c) {
-            return GuiDriver.scroll(mc, c);
-        } else if (command instanceof Command.Drag c) {
-            return GuiDriver.drag(mc, c);
-        } else if (command instanceof Command.Key c) {
-            return GuiDriver.key(mc, c);
-        } else if (command instanceof Command.Type c) {
-            return GuiDriver.type(mc, c);
-        }
-        throw new IllegalStateException("not a screen command: " + command);
     }
 
     /** Opens or creates the world from the title screen, then waits for the player in it. */
@@ -549,94 +516,9 @@ public final class RehearsalClient {
         return false;
     }
 
-    private void onFrame() {
-        long now = System.nanoTime();
-        if (lastFrameNanos != 0) {
-            frameMillis.add((now - lastFrameNanos) / 1e6);
-            measureLeft--;
-        }
-        lastFrameNanos = now;
-    }
-
-    private void endMeasure(Command.Measure m) {
-        double[] sorted = frameMillis.stream().mapToDouble(Double::doubleValue).sorted().toArray();
-        Map<String, Object> fields = new LinkedHashMap<>();
-        Path file = dir().resolve("measures").resolve(m.name() + ".csv");
-        StringBuilder csv = new StringBuilder("frame_ms\n");
-        for (double ms : frameMillis) {
-            csv.append(String.format(Locale.ROOT, "%.4f%n", ms));
-        }
-        try {
-            Files.writeString(file, csv.toString(), StandardCharsets.UTF_8);
-        } catch (IOException ex) {
-            reply(current, false, Map.of("error", String.valueOf(ex.getMessage())));
-            return;
-        }
-        double mean = Arrays.stream(sorted).average().orElse(0);
-        fields.put("path", file.toString());
-        fields.put("frames", sorted.length);
-        fields.put("meanMs", round2(mean));
-        fields.put("fps", round2(mean > 0 ? 1000 / mean : 0));
-        fields.put("medianMs", round2(percentile(sorted, 0.5)));
-        fields.put("p99Ms", round2(percentile(sorted, 0.99)));
-        reply(current, true, fields);
-    }
-
-    private static double percentile(double[] sorted, double p) {
-        if (sorted.length == 0) {
-            return 0;
-        }
-        return sorted[Math.min(sorted.length - 1, (int) Math.floor(p * (sorted.length - 1)))];
-    }
-
-    private static double round2(double v) {
-        return Math.round(v * 100) / 100.0;
-    }
-
     /** The screenshot in flight: its reply fields once written, or an {@code error} field. */
     private volatile Map<String, Object> shot;
     private boolean shotStarted;
-
-    /**
-     * The last frame of the main render target, as the game's own screenshot
-     * reads it, written to {@code shots/<name>.png}; {@code done} gets the
-     * reply's fields. Up to 1.21.4 at once; since 1.21.5 the game reads the
-     * frame back from the GPU and hands it over a frame or two later.
-     */
-    private void captureShot(Minecraft mc, String name, java.util.function.Consumer<Map<String, Object>> done) {
-        Path file = inbox.shots().resolve(name + ".png");
-        try {
-            //? if >=1.21.11 {
-            /*Screenshot.takeScreenshot(mc.getMainRenderTarget(), image -> {
-                try (image) {
-                    done.accept(writeShot(image, file));
-                } catch (IOException | RuntimeException ex) {
-                    done.accept(shotFailed(name, ex));
-                }
-            });
-            *///?} else {
-            try (NativeImage image = Screenshot.takeScreenshot(mc.getMainRenderTarget())) {
-                done.accept(writeShot(image, file));
-            }
-            //?}
-        } catch (Exception ex) { // IOException up to 1.21.4, the game's own exceptions since
-            done.accept(shotFailed(name, ex));
-        }
-    }
-
-    private static Map<String, Object> writeShot(NativeImage image, Path file) throws IOException {
-        image.writeToFile(file);
-        Map<String, Object> fields = new LinkedHashMap<>();
-        fields.put("path", file.toAbsolutePath().toString());
-        fields.put("width", image.getWidth());
-        fields.put("height", image.getHeight());
-        return fields;
-    }
-
-    private static Map<String, Object> shotFailed(String name, Exception ex) {
-        Rehearsal.LOG.warn("Rehearsal: screenshot {} failed", name, ex);
-        return Map.of("error", String.valueOf(ex.getMessage()));
-    }
 
     /** Loads the flight and goes to its start; true when it is already done (it failed). */
     private boolean startReplay(Minecraft mc, Command.Replay r) {
@@ -666,9 +548,9 @@ public final class RehearsalClient {
             chat.sent(ticks);
             waitUntilTick = ticks + REPLAY_TELEPORT_TICKS;
         }
-        if (r.every() > 0 && !guiHidden(mc)) {
+        if (r.every() > 0 && !McCompat.guiHidden(mc)) {
             hudWas = false;
-            setGuiHidden(mc, true);
+            McCompat.setGuiHidden(mc, true);
             hudHidden = true;
         }
         Rehearsal.LOG.info("Rehearsal: replaying {} ({} ticks at speed {})", file, path.ticks(), r.speed());
@@ -697,7 +579,7 @@ public final class RehearsalClient {
         p.setXRot(s.pitch());
         p.setYHeadRot(s.yaw());
         if (r.every() > 0 && replayPlayed % r.every() == 0) {
-            captureShot(mc, String.format(Locale.ROOT, "%s-%05d", r.name(), replayPlayed), fields -> {
+            Shots.capture(mc, inbox.shots(), String.format(Locale.ROOT, "%s-%05d", r.name(), replayPlayed), fields -> {
             });
         }
         replayPlayed++;
@@ -717,7 +599,7 @@ public final class RehearsalClient {
     private void endReplay(Minecraft mc) {
         replay = null;
         if (hudHidden) {
-            setGuiHidden(mc, hudWas);
+            McCompat.setGuiHidden(mc, hudWas);
             hudHidden = false;
         }
     }
@@ -765,24 +647,5 @@ public final class RehearsalClient {
         Rehearsal.LOG.info("Rehearsal scenario {}: {}", ok ? "done" : "FAILED", reason);
         queue.clear();
         mc.stop();
-    }
-
-    /** Whether the HUD is hidden (F1): an option up to 26.1, the HUD's own state since 26.2. */
-    private static boolean guiHidden(Minecraft mc) {
-        //? if >=26.2 {
-        /*return mc.gui.hud.isHidden();
-        *///?} else {
-        return mc.options.hideGui;
-        //?}
-    }
-
-    private static void setGuiHidden(Minecraft mc, boolean hidden) {
-        //? if >=26.2 {
-        /*if (mc.gui.hud.isHidden() != hidden) {
-            mc.gui.hud.toggle();
-        }
-        *///?} else {
-        mc.options.hideGui = hidden;
-        //?}
     }
 }
