@@ -42,4 +42,23 @@ final class McCompat {
                 WorldPresets::createNormalWorldDimensions);
         *///?}
     }
+
+    /** Whether the HUD is hidden (F1): an option up to 26.1, the HUD's own state since 26.2. */
+    static boolean guiHidden(Minecraft mc) {
+        //? if >=26.2 {
+        /*return mc.gui.hud.isHidden();
+        *///?} else {
+        return mc.options.hideGui;
+        //?}
+    }
+
+    static void setGuiHidden(Minecraft mc, boolean hidden) {
+        //? if >=26.2 {
+        /*if (mc.gui.hud.isHidden() != hidden) {
+            mc.gui.hud.toggle();
+        }
+        *///?} else {
+        mc.options.hideGui = hidden;
+        //?}
+    }
 }

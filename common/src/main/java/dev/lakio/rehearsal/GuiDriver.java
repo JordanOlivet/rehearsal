@@ -36,6 +36,36 @@ final class GuiDriver {
     private GuiDriver() {
     }
 
+    /** One screen or input command; a wrong use or a missing screen is its exception's message. */
+    static Map<String, Object> run(Minecraft mc, Command command) {
+        if (command instanceof Command.Use c) {
+            return use(mc, c);
+        } else if (command instanceof Command.Hold c) {
+            return hold(mc, c);
+        } else if (command instanceof Command.Hotbar c) {
+            return hotbar(mc, c);
+        } else if (command instanceof Command.ScreenInfo) {
+            return screen(mc);
+        } else if (command instanceof Command.Close) {
+            return close(mc);
+        } else if (command instanceof Command.Slot c) {
+            return slot(mc, c);
+        } else if (command instanceof Command.Cursor c) {
+            return cursor(mc, c);
+        } else if (command instanceof Command.Click c) {
+            return click(mc, c);
+        } else if (command instanceof Command.Scroll c) {
+            return scroll(mc, c);
+        } else if (command instanceof Command.Drag c) {
+            return drag(mc, c);
+        } else if (command instanceof Command.Key c) {
+            return key(mc, c);
+        } else if (command instanceof Command.Type c) {
+            return type(mc, c);
+        }
+        throw new IllegalStateException("not a screen command: " + command);
+    }
+
     /** End of every client tick and of every frame: the virtual cursor stays where the test put it. */
     static void keep(Minecraft mc) {
         //? if <1.21.2 {
