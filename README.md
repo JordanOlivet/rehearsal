@@ -45,6 +45,7 @@ screenshot <name> [hud]        the last frame to shots/<name>.png, HUD hidden un
 state                          position, fps, and every extension's state
 wait stable [timeout] [hold]   until the game's chunks and every extension are quiet for hold s (default 120, 2)
 wait ticks <n> | wait seconds <s>
+wait until [timeout] <path> <value>   until "state" holds that value at that path (default 10 s), then as "state"
 window minimize|background|restore
 record start <name> | record stop
 replay <name> [speed <f>] [every <n>]   flies a recorded flight again, a screenshot every n ticks
@@ -54,6 +55,17 @@ world <name> [create <seed>]   opens that single player world from the title scr
 reload                         reloads the resource packs, as F3+T
 quit                           closes the game
 ```
+
+`wait until` waits on the game instead of a count of ticks, which passes on a
+quiet machine and fails on a loaded one. The path is dotted through the
+`state` reply (`mymod.panel.open`); a key may hold dots itself, and the
+longest key that exists wins. Numbers compare by value (`1.2E7` and
+`12000000.0` are one), null and a NaN as `null`, a path that leads nowhere
+as `absent`, anything else by its text, words joined by one space. A map is
+refused: wait for one of its keys. A first word that is a number is the
+timeout when a path and a value follow it; a path is never a number. The
+reply is the `state` of the tick the value came; at the deadline it fails,
+with the value it had in `error`.
 
 Screens and input (Minecraft 1.20.1 and 1.21.1 for now; a failed reply on the
 later versions):

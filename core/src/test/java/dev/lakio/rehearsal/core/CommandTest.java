@@ -84,6 +84,26 @@ class CommandTest {
     }
 
     @Test
+    void waitUntilAStateValue() {
+        assertEquals(new Command.WaitUntil(Command.DEFAULT_UNTIL_TIMEOUT, "inWorld", "true"),
+                Command.parse("wait until inWorld true"));
+        // Words split on spaces: the value's words are joined by one.
+        assertEquals(new Command.WaitUntil(30, "mod.voice", "a line with spaces"),
+                Command.parse("wait until 30 mod.voice a line  with spaces"));
+        // A number alone after the path is the value, not a timeout.
+        assertEquals(new Command.WaitUntil(Command.DEFAULT_UNTIL_TIMEOUT, "mod.count", "3"),
+                Command.parse("wait until mod.count 3"));
+        assertEquals(new Command.WaitUntil(5, "mod.count", "3"), Command.parse("wait until 5 mod.count 3"));
+        assertEquals(new Command.WaitUntil(2, "x", "-1"), Command.parse("wait until 2 x -1"));
+        assertFalse(Command.parse("wait until inWorld true").needsPlayer());
+        // A timeout followed by a path alone: the value was forgotten, the number is no path.
+        assertThrows(IllegalArgumentException.class, () -> Command.parse("wait until 5 mod.count"));
+        assertThrows(IllegalArgumentException.class, () -> Command.parse("wait until mod.running"));
+        assertThrows(IllegalArgumentException.class, () -> Command.parse("wait until 0 mod.running false"));
+        assertThrows(IllegalArgumentException.class, () -> Command.parse("wait until"));
+    }
+
+    @Test
     void windowModes() {
         assertEquals(new Command.Window(Command.WindowMode.BACKGROUND),
                 Command.parse("window background"));
