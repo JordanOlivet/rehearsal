@@ -8,7 +8,7 @@ import net.minecraft.client.Minecraft;
  */
 final class ScreenAnswers {
 
-    /** The last question answered (backup, then join), so each is answered once. */
+    /** The last screen answered, so each is answered once. */
     private Object answered;
 
     void tick(Minecraft mc) {
