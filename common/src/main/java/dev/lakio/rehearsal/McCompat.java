@@ -31,7 +31,7 @@ final class McCompat {
     }
 
     /**
-     * The single player game's own server, null on a remote one. Read off its thread as
+     * The pace of the single player game's own server, null on a remote one. Read off its thread as
      * the debug screen reads it: a stale value only delays a wait by a tick.
      */
     static ServerPace serverPace(Minecraft mc) {

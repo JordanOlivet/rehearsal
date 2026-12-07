@@ -19,7 +19,7 @@ class ServerPaceTest {
     }
 
     @Test
-    void aTickInProgressIsNotADelay() {
+    void aWakeUpLateByATickAtMostIsNoDelay() {
         assertTrue(new ServerPace(40 * MS, 20.0, TICK).keepsUp());
         assertTrue(new ServerPace(TICK, 20.0, TICK).keepsUp());
     }

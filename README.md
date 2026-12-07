@@ -57,7 +57,7 @@ quit                           closes the game
 ```
 
 In single player, `wait stable` also waits for the game's own server to keep
-pace: at most one tick behind its schedule, and its smoothed tick time within
+pace: at most one tick late to start its next tick, and its smoothed tick time within
 a tick (50 ms at 20 ticks a second). A server catching up after a teleport or
 a world's start keeps a core busy after the client's chunks are built; a
 frame measure started then measures the catch-up. On a remote server only the
