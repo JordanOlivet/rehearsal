@@ -1,5 +1,6 @@
 package dev.lakio.rehearsal;
 
+import dev.lakio.rehearsal.core.ServerPace;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 
@@ -26,6 +27,10 @@ final class GameState {
             fields.put("yaw", Math.round(p.getYRot() * 10) / 10.0);
             fields.put("pitch", Math.round(p.getXRot() * 10) / 10.0);
             fields.put("chunksBuilt", McCompat.allSectionsBuilt(mc));
+        }
+        ServerPace server = McCompat.serverPace(mc);
+        if (server != null) {
+            fields.put("server", server.fields());
         }
         // The title: class names are obfuscated in a production Fabric game.
         fields.put("screen", mc.screen == null ? "none" : mc.screen.getTitle().getString());

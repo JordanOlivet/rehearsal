@@ -1,6 +1,13 @@
 package dev.lakio.rehearsal;
 
+import dev.lakio.rehearsal.core.ServerPace;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.server.IntegratedServer;
+//? if >=1.21.11 {
+/*import net.minecraft.util.Util;
+*///?} else {
+import net.minecraft.Util;
+//?}
 import net.minecraft.world.level.LevelSettings;
 import net.minecraft.world.level.levelgen.WorldOptions;
 import net.minecraft.world.level.levelgen.presets.WorldPresets;
@@ -21,6 +28,20 @@ final class McCompat {
         //?} else {
         /*return mc.levelRenderer.hasRenderedAllChunks();
         *///?}
+    }
+
+    /**
+     * The single player game's own server, null on a remote one. Read off its thread as
+     * the debug screen reads it: a stale value only delays a wait by a tick.
+     */
+    static ServerPace serverPace(Minecraft mc) {
+        IntegratedServer server = mc.getSingleplayerServer();
+        if (server == null) {
+            return null;
+        }
+        // Util's clock, which the server's schedule uses.
+        return new ServerPace(Util.getNanos() - server.getNextTickTime(), server.getCurrentSmoothedTickTime(),
+                server.tickRateManager().nanosecondsPerTick());
     }
 
     /** Opens a saved world; {@code onFail} runs when it does not open (1.20.1 shows its own error screen). */
