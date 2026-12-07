@@ -12,6 +12,14 @@ final class ScreenAnswers {
     private Object answered;
 
     void tick(Minecraft mc) {
+        // A game dir with no options.txt (a fresh dev run) opens on the accessibility questions
+        // and never reaches the title screen a world command waits for: continue, as its button.
+        if (mc.screen instanceof net.minecraft.client.gui.screens.AccessibilityOnboardingScreen onboarding
+                && onboarding != answered) {
+            answered = onboarding;
+            Rehearsal.LOG.info("Rehearsal: the game asks its first launch's accessibility questions; continuing");
+            onboarding.onClose();
+        }
         // A test world made by an older version asks for a backup before its upgrade (26.1 asks it
         // of every 1.21.x world): a test run plays copies, so it goes on without one.
         if (mc.screen instanceof net.minecraft.client.gui.screens.BackupConfirmScreen backup
