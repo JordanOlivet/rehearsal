@@ -167,8 +167,7 @@ public final class RehearsalClient {
     /** The screen open at the last tick, to log each new one. */
     private Object lastScreen;
 
-    /** The world upgrade's last question answered (backup, then join), so each is answered once. */
-    private Object answeredBackup;
+    private final ScreenAnswers screenAnswers = new ScreenAnswers();
 
     private void run(Minecraft mc) {
         ticks++;
@@ -179,22 +178,7 @@ public final class RehearsalClient {
             Rehearsal.LOG.info("Rehearsal: screen {}", mc.screen == null ? "none"
                     : mc.screen.getClass().getName() + " (" + mc.screen.getTitle().getString() + ")");
         }
-        // A test world made by an older version asks for a backup before its upgrade (26.1 asks it
-        // of every 1.21.x world): a test run plays copies, so it goes on without one.
-        if (mc.screen instanceof net.minecraft.client.gui.screens.BackupConfirmScreen backup
-                && backup != answeredBackup) {
-            answeredBackup = backup;
-            Rehearsal.LOG.info("Rehearsal: the world asks for a backup before its upgrade; going on without one");
-            ((dev.lakio.rehearsal.mixin.BackupConfirmScreenAccessor) backup).rehearsal$onProceed().proceed(false, false);
-        }
-        // 26.1 then asks whether to join the upgraded world now: yes.
-        if (mc.screen instanceof net.minecraft.client.gui.screens.ConfirmScreen confirm && confirm != answeredBackup
-                && confirm.getTitle().getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents key
-                && key.getKey().equals("upgradeWorld.done")) {
-            answeredBackup = confirm;
-            Rehearsal.LOG.info("Rehearsal: the world's upgrade is done; joining it");
-            ((dev.lakio.rehearsal.mixin.ConfirmScreenAccessor) confirm).rehearsal$callback().accept(true);
-        }
+        screenAnswers.tick(mc);
         // The user's mouse never turns the camera of a test they are not looking at.
         if (!mc.isWindowActive() && mc.level != null && mc.mouseHandler.isMouseGrabbed()) {
             mc.mouseHandler.releaseMouse();
