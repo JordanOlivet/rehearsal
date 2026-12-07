@@ -6,7 +6,6 @@ import dev.lakio.rehearsal.core.FlightPath;
 import dev.lakio.rehearsal.core.FrameMeasure;
 import dev.lakio.rehearsal.core.Inbox;
 import dev.lakio.rehearsal.core.Scenario;
-import dev.lakio.rehearsal.core.SettleWatch;
 import dev.lakio.rehearsal.core.StatePath;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.TitleScreen;
@@ -62,7 +61,7 @@ public final class RehearsalClient {
     private long titleTicks;
     /** The command spanning several ticks, null when none. */
     private Inbox.Entry current;
-    private SettleWatch settle;
+    private StableWait settle;
     private long waitUntilTick;
     private long waitUntilNanos;
     private boolean hudHidden;
@@ -282,9 +281,9 @@ public final class RehearsalClient {
             }
             return false;
         } else if (command instanceof Command.State) {
-            reply(e, true, state(mc));
+            reply(e, true, GameState.read(mc, ticks, extensions));
         } else if (command instanceof Command.WaitStable w) {
-            settle = new SettleWatch(System.nanoTime(), w.holdSeconds(), w.timeoutSeconds());
+            settle = new StableWait(w, System.nanoTime());
             return step(mc);
         } else if (command instanceof Command.WaitTicks w) {
             waitUntilTick = ticks + w.ticks();
@@ -408,22 +407,11 @@ public final class RehearsalClient {
                 reply(current, true, shot);
             }
         } else if (command instanceof Command.WaitStable) {
-            if (mc.player == null) {
+            StableWait.Done done = settle.step(mc, extensions);
+            if (done == null) {
                 return false;
             }
-            long now = System.nanoTime();
-            boolean chunks = McCompat.allSectionsBuilt(mc);
-            boolean quiet = chunks && extensions.quiet();
-            SettleWatch.Outcome outcome = settle.check(quiet, now);
-            if (outcome == SettleWatch.Outcome.WAITING) {
-                return false;
-            }
-            Map<String, Object> fields = new LinkedHashMap<>();
-            fields.put("outcome", outcome == SettleWatch.Outcome.SETTLED ? "settled" : "timed out");
-            fields.put("seconds", Math.round(settle.elapsedSeconds(now) * 10) / 10.0);
-            fields.put("chunksBuilt", chunks);
-            fields.putAll(extensions.state());
-            reply(e, outcome == SettleWatch.Outcome.SETTLED, fields);
+            reply(e, done.settled(), done.fields());
             settle = null;
         } else if (command instanceof Command.WaitTicks) {
             if (ticks < waitUntilTick) {
@@ -475,7 +463,7 @@ public final class RehearsalClient {
 
     /** One tick of a wait for a state value; true once it came, or failed. */
     private boolean stepWaitUntil(Minecraft mc, Command.WaitUntil w) {
-        Map<String, Object> fields = state(mc);
+        Map<String, Object> fields = GameState.read(mc, ticks, extensions);
         boolean met;
         try {
             met = StatePath.holds(fields, w.path(), w.value());
@@ -630,27 +618,6 @@ public final class RehearsalClient {
             McCompat.setGuiHidden(mc, hudWas);
             hudHidden = false;
         }
-    }
-
-    private Map<String, Object> state(Minecraft mc) {
-        Map<String, Object> fields = new LinkedHashMap<>();
-        fields.put("tick", ticks);
-        fields.put("fps", mc.getFps());
-        LocalPlayer p = mc.player;
-        fields.put("inWorld", p != null);
-        if (p != null) {
-            fields.put("dimension", p.level().dimension().location().toString());
-            fields.put("x", Math.round(p.getX() * 100) / 100.0);
-            fields.put("y", Math.round(p.getY() * 100) / 100.0);
-            fields.put("z", Math.round(p.getZ() * 100) / 100.0);
-            fields.put("yaw", Math.round(p.getYRot() * 10) / 10.0);
-            fields.put("pitch", Math.round(p.getXRot() * 10) / 10.0);
-            fields.put("chunksBuilt", McCompat.allSectionsBuilt(mc));
-        }
-        // The title: class names are obfuscated in a production Fabric game.
-        fields.put("screen", mc.screen == null ? "none" : mc.screen.getTitle().getString());
-        fields.putAll(extensions.state());
-        return fields;
     }
 
     private void reply(Inbox.Entry e, boolean ok, Map<String, ?> fields) {
