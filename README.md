@@ -42,8 +42,8 @@ command <text>                 a chat command, the leading '/' optional
 tp <x> <y> <z> [<yaw> <pitch>]   teleports the player (a /tp, so operator rights)
 look <yaw> <pitch>             turns the camera, client side
 screenshot <name> [hud]        the last frame to shots/<name>.png, HUD hidden unless "hud"
-state                          position, fps, and every extension's state
-wait stable [timeout] [hold]   until the game's chunks and every extension are quiet for hold s (default 120, 2)
+state                          position, fps, the single player server's pace, and every extension's state
+wait stable [timeout] [hold]   until the game's chunks, its own server and every extension are quiet for hold s (default 120, 2)
 wait ticks <n> | wait seconds <s>
 wait until [timeout] <path> <value>   until "state" holds that value at that path (default 10 s), then as "state"
 window minimize|background|restore
@@ -55,6 +55,15 @@ world <name> [create <seed>]   opens that single player world from the title scr
 reload                         reloads the resource packs, as F3+T
 quit                           closes the game
 ```
+
+In single player, `wait stable` also waits for the game's own server to keep
+pace: at most one tick behind its schedule, and its smoothed tick time within
+a tick (50 ms at 20 ticks a second). A server catching up after a teleport or
+a world's start keeps a core busy after the client's chunks are built; a
+frame measure started then measures the catch-up. On a remote server only the
+client counts. `state` and the `wait stable` reply hold the server's pace in
+`server`: `mspt` (the smoothed tick time, as F3 shows it), `behindMs` and
+`keepsUp`, so `wait until server.keepsUp true` and a bench can read it.
 
 `wait until` waits on the game instead of a count of ticks, which passes on a
 quiet machine and fails on a loaded one. The path is dotted through the
