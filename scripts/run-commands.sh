@@ -24,7 +24,6 @@ LOG="$RUN/logs/latest.log"
 INBOX="$RUN/rehearsal/inbox"
 OUTBOX="$RUN/rehearsal/outbox.jsonl"
 HERE=$(cd "$(dirname "$0")" && pwd)
-ROOT=$(cd "$RUN" && pwd -W)
 start=$(date +%s)
 
 # The game log of this run, not the one an earlier run left.
@@ -36,9 +35,10 @@ crashed() {
     fresh_log && grep -aqE "Crash report saved to|---- Minecraft Crash Report ----" "$LOG"
 }
 
+# The run dir's Windows path from its name alone: a dev run creates the folder only when the game starts.
 close_game() {
     powershell -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$HERE/close-game.ps1")" \
-        -Root "$ROOT" -Since "$start"
+        -Root "$(cygpath -aw "$RUN")" -Since "$start"
 }
 
 stop_on_crash() {
