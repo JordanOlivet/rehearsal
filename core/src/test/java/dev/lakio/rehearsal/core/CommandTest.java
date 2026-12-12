@@ -144,6 +144,18 @@ class CommandTest {
         assertThrows(IllegalArgumentException.class, () -> Command.parse("use 8 200"));
         assertThrows(IllegalArgumentException.class, () -> Command.parse("use 8.5 200 2"));
         assertThrows(IllegalArgumentException.class, () -> Command.parse("use 8 200 2 front"));
+        assertEquals(new Command.UseEntity("minecraft:cow"), Command.parse("use entity cow"));
+        assertEquals(new Command.UseEntity("mymod:robot_v2"), Command.parse("use ENTITY MyMod:Robot_V2"));
+        assertTrue(Command.parse("use entity cow").needsPlayer());
+        assertThrows(IllegalArgumentException.class, () -> Command.parse("use entity"));
+        assertThrows(IllegalArgumentException.class, () -> Command.parse("use entity cow 2"));
+        assertThrows(IllegalArgumentException.class, () -> Command.parse("use entity a:b:c"));
+        assertThrows(IllegalArgumentException.class, () -> Command.parse("use entity :cow"));
+        assertThrows(IllegalArgumentException.class, () -> Command.parse("use entity cow:"));
+        assertEquals(new Command.UseEntity("minecraft:cow"), Command.parse("use entity minecraft:cow"));
+        IllegalArgumentException coordinates = assertThrows(IllegalArgumentException.class,
+                () -> Command.parse("use entity 1 2 3"));
+        assertTrue(coordinates.getMessage().startsWith("use entity takes"), coordinates.getMessage());
         assertEquals(new Command.Hold("sneak", true), Command.parse("hold sneak"));
         assertEquals(new Command.Hold("sneak", false), Command.parse("release Sneak"));
         assertEquals(new Command.Hold(null, false), Command.parse("release all"));

@@ -9,7 +9,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * The screen and input commands: right-clicking a block, reading the open
+ * The screen and input commands: right-clicking a block or an entity, reading the open
  * screen, clicking a slot, and a virtual mouse and keyboard. Clicks, wheel
  * turns and keys enter where the window's callbacks do, so the game treats
  * them as the user's: the loader's screen events fire and the mods listening
@@ -38,7 +38,8 @@ final class GuiDriver {
 
     /** Whether {@link #run} takes that command: it ends in the tick it starts. */
     static boolean runs(Command command) {
-        return command instanceof Command.Use || command instanceof Command.Hold
+        return command instanceof Command.Use || command instanceof Command.UseEntity
+                || command instanceof Command.Hold
                 || command instanceof Command.Hotbar || command instanceof Command.ScreenInfo
                 || command instanceof Command.Close || command instanceof Command.Slot
                 || command instanceof Command.Cursor || command instanceof Command.Click
@@ -50,6 +51,8 @@ final class GuiDriver {
     static Map<String, Object> run(Minecraft mc, Command command) {
         if (command instanceof Command.Use c) {
             return use(mc, c);
+        } else if (command instanceof Command.UseEntity c) {
+            return useEntity(mc, c);
         } else if (command instanceof Command.Hold c) {
             return hold(mc, c);
         } else if (command instanceof Command.Hotbar c) {
@@ -131,6 +134,59 @@ final class GuiDriver {
         fields.put("block", net.minecraft.core.registries.BuiltInRegistries.BLOCK
                 .getKey(player.level().getBlockState(pos).getBlock()).toString());
         fields.put("face", face.getName());
+        fields.put("result", result.name().toLowerCase(java.util.Locale.ROOT));
+        return fields;
+        //?} else {
+        /*throw new IllegalStateException(UNSUPPORTED);
+        *///?}
+    }
+
+    /**
+     * Right-clicks the nearest entity of that type within the player's reach with the main hand, as a
+     * click with the crosshair on it does: the entity's answer at the point aimed at, then its plain one.
+     */
+    static Map<String, Object> useEntity(Minecraft mc, Command.UseEntity use) {
+        //? if <1.21.2 {
+        net.minecraft.client.player.LocalPlayer player = mc.player;
+        net.minecraft.world.entity.EntityType<?> type = net.minecraft.world.entity.EntityType.byString(use.type())
+                .orElseThrow(() -> new IllegalArgumentException("no entity type '" + use.type() + "'"));
+        net.minecraft.world.phys.Vec3 eye = player.getEyePosition();
+        net.minecraft.world.entity.Entity nearest = null;
+        double nearestDistance = Double.MAX_VALUE;
+        for (net.minecraft.world.entity.Entity entity : mc.level.entitiesForRendering()) {
+            if (entity != player && entity.getType() == type && entity.isAlive()) {
+                double distance = Math.sqrt(entity.getBoundingBox().distanceToSqr(eye));
+                if (distance < nearestDistance) {
+                    nearest = entity;
+                    nearestDistance = distance;
+                }
+            }
+        }
+        if (nearest == null) {
+            throw new IllegalStateException("no " + use.type() + " in the loaded world");
+        }
+        // The reach a click with the crosshair has; the server allows one block more.
+        double reach = McCompat.entityReach(mc);
+        if (nearestDistance >= reach) {
+            throw new IllegalStateException(String.format(java.util.Locale.ROOT,
+                    "the nearest %s is %.1f blocks away, beyond the %.1f of reach: tp nearer first",
+                    use.type(), nearestDistance, reach));
+        }
+        net.minecraft.world.phys.Vec3 center = nearest.getBoundingBox().getCenter();
+        net.minecraft.world.phys.Vec3 hit = nearest.getBoundingBox().clip(eye, center).orElse(center);
+        net.minecraft.world.InteractionHand hand = net.minecraft.world.InteractionHand.MAIN_HAND;
+        net.minecraft.world.InteractionResult result = mc.gameMode.interactAt(player, nearest,
+                new net.minecraft.world.phys.EntityHitResult(nearest, hit), hand);
+        if (!result.consumesAction()) {
+            result = mc.gameMode.interact(player, nearest, hand);
+        }
+        if (result.shouldSwing()) {
+            player.swing(hand);
+        }
+        Map<String, Object> fields = new LinkedHashMap<>();
+        fields.put("entity", use.type());
+        fields.put("id", nearest.getId());
+        fields.put("distance", Math.round(nearestDistance * 10) / 10.0);
         fields.put("result", result.name().toLowerCase(java.util.Locale.ROOT));
         return fields;
         //?} else {
