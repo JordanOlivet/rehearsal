@@ -36,6 +36,16 @@ final class GuiDriver {
     private GuiDriver() {
     }
 
+    /** Whether {@link #run} takes that command: it ends in the tick it starts. */
+    static boolean runs(Command command) {
+        return command instanceof Command.Use || command instanceof Command.Hold
+                || command instanceof Command.Hotbar || command instanceof Command.ScreenInfo
+                || command instanceof Command.Close || command instanceof Command.Slot
+                || command instanceof Command.Cursor || command instanceof Command.Click
+                || command instanceof Command.Scroll || command instanceof Command.Key
+                || command instanceof Command.Type || command instanceof Command.Drag;
+    }
+
     /** One screen or input command; a wrong use or a missing screen is its exception's message. */
     static Map<String, Object> run(Minecraft mc, Command command) {
         if (command instanceof Command.Use c) {

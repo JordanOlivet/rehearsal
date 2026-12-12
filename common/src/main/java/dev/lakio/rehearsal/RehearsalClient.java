@@ -315,12 +315,7 @@ public final class RehearsalClient {
         } else if (command instanceof Command.WaitUntil w) {
             waitUntilNanos = System.nanoTime() + (long) (w.timeoutSeconds() * 1e9);
             return step(mc);
-        } else if (command instanceof Command.Use || command instanceof Command.Hold
-                || command instanceof Command.Hotbar || command instanceof Command.ScreenInfo
-                || command instanceof Command.Close || command instanceof Command.Slot
-                || command instanceof Command.Cursor || command instanceof Command.Click
-                || command instanceof Command.Scroll || command instanceof Command.Key
-                || command instanceof Command.Type || command instanceof Command.Drag) {
+        } else if (GuiDriver.runs(command)) {
             try {
                 reply(e, true, GuiDriver.run(mc, command));
             } catch (IllegalArgumentException | IllegalStateException ex) {
