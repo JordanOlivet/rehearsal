@@ -76,8 +76,8 @@ timeout when a path and a value follow it; a path is never a number. The
 reply is the `state` of the tick the value came; at the deadline it fails,
 with the value it had in `error`.
 
-Screens and input (Minecraft 1.20.1 and 1.21.1 for now; a failed reply on the
-later versions):
+Screens and input (Minecraft 1.20.1 and 1.21.1 for now, `drag` 1.21.1 only; a
+failed reply on the other versions):
 
 ```
 use <x> <y> <z> [<face>]         right-clicks that block with the main hand (within 5 blocks)

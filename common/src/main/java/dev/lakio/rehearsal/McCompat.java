@@ -40,8 +40,14 @@ final class McCompat {
             return null;
         }
         // Util's clock, which the server's schedule uses.
+        //? if >=1.20.3 {
         return new ServerPace(Util.getNanos() - server.getNextTickTime(), server.getCurrentSmoothedTickTime(),
                 server.tickRateManager().nanosecondsPerTick());
+        //?} else {
+        /*// Before the tick rate command: a schedule in milliseconds and 20 ticks a second.
+        return new ServerPace((Util.getMillis() - server.getNextTickTime()) * 1_000_000L, server.getAverageTickTime(),
+                50_000_000L);
+        *///?}
     }
 
     /** How far from the eye a click reaches an entity's box: 3 blocks in survival, more in creative. */

@@ -16,16 +16,16 @@ import java.util.Set;
  * to them (a recipe viewer's keys) answer. The real mouse and keyboard are
  * not touched, and the window needs no focus.
  *
- * <p>Written for Minecraft 1.20.1 and 1.21.1. Mouse and key events changed
- * shape after them: on later versions every method here fails with
- * {@link #UNSUPPORTED} until it is ported. Inside the version blocks, types
+ * <p>Written for Minecraft 1.20.1 and 1.21.1, {@code drag} for 1.21.1 only.
+ * Mouse and key events changed shape after them: on later versions every
+ * method here fails with {@link #UNSUPPORTED} until it is ported. Inside the version blocks, types
  * are written out in full and comments are line comments, so a block can be
  * commented out whole. Client thread only.
  */
 final class GuiDriver {
 
     static final String UNSUPPORTED =
-            "screen and input commands are not on this Minecraft version yet (1.20.1 and 1.21.1 have them)";
+            "screen and input commands are not on this Minecraft version yet (1.20.1 and 1.21.1 have them, drag 1.21.1 only)";
 
     /** The virtual cursor in GUI pixels; NaN while the real mouse is the cursor. */
     private static double cursorX = Double.NaN;
@@ -468,7 +468,7 @@ final class GuiDriver {
      * background test window): nothing else runs meanwhile.
      */
     static Map<String, Object> drag(Minecraft mc, Command.Drag drag) {
-        //? if <1.21.2 {
+        //? if >=1.21 && <1.21.2 {
         dev.lakio.rehearsal.mixin.MouseHandlerAccess mouse = aimedMouse(mc, "drag");
         long window = mc.getWindow().getWindow();
         com.mojang.blaze3d.platform.Window frame = mc.getWindow();
@@ -507,7 +507,10 @@ final class GuiDriver {
         fields.put("y", cursorY);
         fields.put("steps", steps);
         return fields;
-        //?} else {
+        //?} else if <1.21 {
+        /*// 1.20.1 hands a drag to the screen inside the mouse's move handler, not from the accumulated movement.
+        throw new IllegalStateException("drag is not on Minecraft 1.20.1 yet");
+        *///?} else {
         /*throw new IllegalStateException(UNSUPPORTED);
         *///?}
     }
