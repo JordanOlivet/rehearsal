@@ -6,8 +6,9 @@ Guidance for Claude Code in this repository.
 
 **Rehearsal**, a Minecraft client mod that lets scripts drive the game for
 automated tests (README.md has the command language, the JSON scenarios and
-the extension contract). MC 1.21.1 and 1.21.11 (Stonecutter: a node per version,
-versions/<mc>.properties), Java 21, NeoForge and Fabric from one
+the extension contract). MC 1.21.1, 1.21.11, 26.1.2, 26.2 and 26.3 by default
+(`minecraft_versions` in gradle.properties), 1.20.1 on Forge 47 and Fabric on
+request (Stonecutter: a node per version, versions/<mc>.properties), Java 21, NeoForge and Fabric from one
 codebase (MultiLoader: `core` pure Java, `common` against vanilla, one thin
 project per loader). It is generic: it never names a mod under test; a mod
 plugs in through an extension class it ships itself.
