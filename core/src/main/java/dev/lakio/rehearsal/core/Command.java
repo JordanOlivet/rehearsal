@@ -30,6 +30,7 @@ import static dev.lakio.rehearsal.core.Words.positive;
  * world &lt;name&gt; [create &lt;seed&gt;]  opens that single player world, or creates it with the seed when missing
  * reload                         reloads the resource packs, as F3+T
  * use &lt;x&gt; &lt;y&gt; &lt;z&gt; [&lt;face&gt;]      right-clicks that block with the main hand (the face turned to the player by default)
+ * use entity &lt;type&gt;              right-clicks the nearest entity of that type within reach, with the main hand
  * hold &lt;key&gt; | release &lt;key&gt;|all  keeps a control down: sneak, sprint, jump, use, attack, forward, back, left, right
  * hotbar &lt;1-9&gt;                   selects that hotbar slot
  * screen                         the open screen: title, class, and a container's menu, frame and items
@@ -137,6 +138,10 @@ public sealed interface Command {
     record Use(int x, int y, int z, String face) implements Command {
     }
 
+    /** {@code type}: an entity type id with its namespace, as {@code minecraft:cow}. */
+    record UseEntity(String type) implements Command {
+    }
+
     /** {@code key} null (with {@code down} false): every held control is released. */
     record Hold(String key, boolean down) implements Command {
     }
@@ -203,7 +208,8 @@ public sealed interface Command {
     default boolean needsPlayer() {
         return this instanceof Chat || this instanceof Teleport || this instanceof Look
                 || this instanceof WaitStable || this instanceof Record r && r.name() != null || this instanceof Replay
-                || this instanceof Use || this instanceof Hold || this instanceof Hotbar || this instanceof Slot;
+                || this instanceof Use || this instanceof UseEntity || this instanceof Hold || this instanceof Hotbar
+                || this instanceof Slot;
     }
 
     /**
@@ -318,6 +324,10 @@ public sealed interface Command {
                 yield new Quit();
             }
             case "use" -> {
+                if (w.length > 1 && w[1].equalsIgnoreCase("entity")) {
+                    expectWords(w, 3, "use entity takes <type> (an entity id, as minecraft:cow)");
+                    yield new UseEntity(entityType(w[2]));
+                }
                 String usage = "use takes <x> <y> <z> [down|up|north|south|west|east]";
                 if (w.length != 4 && w.length != 5) {
                     throw new IllegalArgumentException(usage);
@@ -478,6 +488,15 @@ public sealed interface Command {
             throw new IllegalArgumentException(what + " is a whole number: '" + word + "'");
         }
         return (int) d;
+    }
+
+    // An id as the game writes it, "minecraft:" when the namespace is left out; whether it exists is the game's to say.
+    private static String entityType(String word) {
+        String id = word.toLowerCase(Locale.ROOT);
+        if (!id.matches("([a-z0-9_.-]+:)?[a-z0-9_./-]+")) {
+            throw new IllegalArgumentException("not an entity id: '" + word + "' (as minecraft:cow)");
+        }
+        return id.contains(":") ? id : "minecraft:" + id;
     }
 
     private static Command parseReplay(String[] w) {

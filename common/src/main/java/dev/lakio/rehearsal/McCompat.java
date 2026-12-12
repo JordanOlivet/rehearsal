@@ -44,6 +44,15 @@ final class McCompat {
                 server.tickRateManager().nanosecondsPerTick());
     }
 
+    /** How far from the eye a click reaches an entity's box: 3 blocks in survival, more in creative. */
+    static double entityReach(Minecraft mc) {
+        //? if >=1.20.5 {
+        return mc.player.entityInteractionRange();
+        //?} else {
+        /*return mc.gameMode.hasFarPickRange() ? 6 : 3;
+        *///?}
+    }
+
     /** Opens a saved world; {@code onFail} runs when it does not open (1.20.1 shows its own error screen). */
     static void openWorld(Minecraft mc, String name, Runnable onFail) {
         //? if >=1.20.2 {

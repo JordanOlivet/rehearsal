@@ -81,6 +81,7 @@ later versions):
 
 ```
 use <x> <y> <z> [<face>]         right-clicks that block with the main hand (within 5 blocks)
+use entity <type>                right-clicks the nearest entity of that type (minecraft:cow, or cow) within reach
 hold <key> | release <key>|all   keeps a control down: sneak, sprint, jump, use, attack, forward, back, left, right
 hotbar <1-9>                     selects that hotbar slot
 screen                           the open screen: title, class, and a container's menu, frame and items
@@ -105,7 +106,10 @@ them answer (a recipe viewer's keys work). The real mouse and keyboard are
 left alone and the window needs no focus. `slot` sends what a click on the
 slot sends, without the mouse. `click` and `scroll` need an open screen: in
 the world a press would take the user's mouse, so the world is driven by
-`use`, `hold` and `hotbar`. The modifiers of a `click` or a `key` go with its
+`use`, `hold` and `hotbar`. `use` and `use entity` are the main hand's click
+on that target and stop there: when the block or the entity takes nothing,
+the held item's own use (`Item.use`, a bow drawn) and the off hand are not
+tried, as a real click would; `hold use` gives those. The modifiers of a `click` or a `key` go with its
 event, and count as down for code that asks the keyboard itself
 (`Screen.hasShiftDown()`, a recipe viewer's "move everything" click) from the
 press to the release; the real keyboard is not touched.
